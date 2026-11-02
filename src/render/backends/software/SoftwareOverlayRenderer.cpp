@@ -52,6 +52,54 @@ namespace ve
     }
 
 
+    void SoftwareOverlayRenderer::drawScreenRects( FrameBuffer& frameBuffer, const UIFrameData& ui ) {
+        for (const ScreenFillRect& rect : ui.screenRects) {
+            const int x0 = std::clamp(rect.x, 0, frameBuffer.width());
+            const int y0 = std::clamp(rect.y, 0, frameBuffer.height());
+            const int x1 = std::clamp(static_cast<long long>(rect.x) + rect.width,
+                                      0LL, static_cast<long long>(frameBuffer.width()));
+            const int y1 = std::clamp(static_cast<long long>(rect.y) + rect.height,
+                                      0LL, static_cast<long long>(frameBuffer.height()));
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x)
+                    frameBuffer.setPixel(x, y, rect.color);
+            }
+        }
+    }
+
+
+    void SoftwareOverlayRenderer::drawScreenTriangles( FrameBuffer& frameBuffer, const UIFrameData& ui ) {
+        const auto edge = []( const Vec2& a, const Vec2& b, float x, float y ) {
+            return (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x);
+        };
+        for (const ScreenOverlayTriangle& triangle : ui.screenTriangles) {
+            const float minX = std::min({ triangle.a.x, triangle.b.x, triangle.c.x });
+            const float maxX = std::max({ triangle.a.x, triangle.b.x, triangle.c.x });
+            const float minY = std::min({ triangle.a.y, triangle.b.y, triangle.c.y });
+            const float maxY = std::max({ triangle.a.y, triangle.b.y, triangle.c.y });
+            const int x0 = std::clamp(static_cast<int>(std::floor(minX)), 0, frameBuffer.width());
+            const int x1 = std::clamp(static_cast<int>(std::ceil(maxX)), 0, frameBuffer.width());
+            const int y0 = std::clamp(static_cast<int>(std::floor(minY)), 0, frameBuffer.height());
+            const int y1 = std::clamp(static_cast<int>(std::ceil(maxY)), 0, frameBuffer.height());
+            if (std::abs(edge(triangle.a, triangle.b, triangle.c.x, triangle.c.y)) < 0.00001f)
+                continue;
+
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    const float fx = static_cast<float>(x) + 0.5f;
+                    const float fy = static_cast<float>(y) + 0.5f;
+                    const float a = edge(triangle.a, triangle.b, fx, fy);
+                    const float b = edge(triangle.b, triangle.c, fx, fy);
+                    const float c = edge(triangle.c, triangle.a, fx, fy);
+                    if ((a >= 0.0f && b >= 0.0f && c >= 0.0f) ||
+                        (a <= 0.0f && b <= 0.0f && c <= 0.0f))
+                        frameBuffer.setPixel(x, y, triangle.color);
+                }
+            }
+        }
+    }
+
+
     void SoftwareOverlayRenderer::drawCrosshair( FrameBuffer& frameBuffer, const CrosshairSettings& settings ) {
             if (!settings.enabled) {
                 return;

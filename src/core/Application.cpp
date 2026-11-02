@@ -1,6 +1,7 @@
 #include "core/Application.h"
 
 #include <memory>
+#include <string>
 
 #include "core/Timer.h"
 #include "platform/window/Window.h"
@@ -22,6 +23,7 @@
 #include "benchmark/BenchmarkSession.h"
 #include "benchmark/LiveBenchmarkReporter.h"
 #include "render/frame/FrameBuilder.h"
+#include "modules/ModuleManager.h"
 
 
 namespace ve
@@ -29,6 +31,8 @@ namespace ve
     struct Application::Impl
     {
         RenderBackend backend_;
+        bool proceduralTerrain_ = false;
+        std::uint64_t worldSeed_ = 0;
         Window window_;
         Timer timer_;
         AssetManager assets_;
@@ -38,6 +42,7 @@ namespace ve
         ApplicationInput input_;
         InputActions inputActions_{};
         UIManager ui_;
+        ModuleManager modules_{};
 
 
         explicit Impl( RenderBackend backend, bool proceduralTerrain, std::uint64_t seed );
@@ -52,7 +57,7 @@ namespace ve
 
 
     Application::Impl::Impl( RenderBackend backend, bool proceduralTerrain, std::uint64_t seed )
-        : backend_(backend),
+        : backend_(backend), proceduralTerrain_(proceduralTerrain), worldSeed_(seed),
         window_(800, 600, "Voxel Engine", backend == RenderBackend::OpenGL
             ? WindowClientApi::OpenGL : WindowClientApi::None), renderer_(backend, window_) {
 
@@ -66,6 +71,8 @@ namespace ve
             throw std::runtime_error("Unable to activate demo Scene");
 
         window_.setCursorCaptured(true);
+
+        modules_.registerConfiguredModules(ModuleStartupContext{ "saves", worldSeed_, proceduralTerrain_ });
         // Diagnostics
 
         std::cout << "[Application] Render Backend initialized" << std::endl;
@@ -232,6 +239,8 @@ namespace ve
                     window_.isCursorCaptured(), backend_
                 ));
 
+                modules_.processFrame(*frame, size.width, size.height);
+
                 renderStatistics = BenchmarkRenderStatisticsCollector::collect(
                     *frame, chunkCount
                 );
@@ -297,6 +306,9 @@ namespace ve
                             window_.requestedSwapInterval());
         }
 
+        if (!benchmarkMode)
+            modules_.startConfiguredModules();
+
         std::uint64_t frameIndex = 0;
         while (!window_.shouldClose()) {
             BenchmarkCpuTimings cpuTimings{};
@@ -318,11 +330,27 @@ namespace ve
                 if (!benchmarkMode) {
                     {
                         BenchmarkCpuScope inputScope(cpuTimings.inputMs);
-                        processInput();
+                        ModuleInput moduleInput{};
+                        for (int i = 0; i <= static_cast<int>(Key::Digit9); ++i) {
+                            const Key key = static_cast<Key>(i);
+                            moduleInput.set(key, window_.isKeyPressed(key));
+                        }
+                        modules_.processInput(moduleInput);
+                        if (!modules_.pausesScene())
+                            processInput();
+                        else {
+                            input_.reset();
+                            inputActions_ = InputActions{};
+                            window_.takeScrollSteps();
+                        }
                     }
                     {
                         BenchmarkCpuScope updateScope(cpuTimings.updateMs);
-                        update(deltaTime);
+                        if (!modules_.pausesScene())
+                            update(deltaTime);
+                        const RenderSize size = renderer_.framebufferSize();
+                        if (size.width > 0 && size.height > 0)
+                            modules_.update(deltaTime);
                     }
                 }
                 ++frameIndex;

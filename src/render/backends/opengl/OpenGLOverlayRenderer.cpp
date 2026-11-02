@@ -1,5 +1,6 @@
 #include "render/backends/opengl/OpenGLOverlayRenderer.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +57,12 @@ namespace ve
 
         if (outlineProgram_ != 0)
             glDeleteProgram(outlineProgram_);
+        if (screenVbo_ != 0)
+            glDeleteBuffers(1, &screenVbo_);
+        if (screenVao_ != 0)
+            glDeleteVertexArrays(1, &screenVao_);
+        if (screenProgram_ != 0)
+            glDeleteProgram(screenProgram_);
     }
 
 
@@ -145,6 +152,57 @@ void main() {
 
         // Restore Existing Bindings
 
+        glBindVertexArray(static_cast<unsigned int>(previousVao));
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<unsigned int>(previousBuffer));
+
+        static constexpr char screenVertexSource[] = R"(
+#version 330 core
+layout(location = 0) in vec2 aPixel;
+layout(location = 1) in vec4 aColor;
+uniform vec2 uSize;
+out vec4 vColor;
+void main() {
+    gl_Position = vec4(aPixel.x * 2.0 / uSize.x - 1.0,
+                       1.0 - aPixel.y * 2.0 / uSize.y, 0.0, 1.0);
+    vColor = aColor;
+}
+)";
+        static constexpr char screenFragmentSource[] = R"(
+#version 330 core
+in vec4 vColor;
+out vec4 FragColor;
+void main() { FragColor = vColor; }
+)";
+        const unsigned int screenVertex = compileOutlineShader(GL_VERTEX_SHADER, screenVertexSource);
+        unsigned int screenFragment = 0;
+        try {
+            screenFragment = compileOutlineShader(GL_FRAGMENT_SHADER, screenFragmentSource);
+            screenProgram_ = glCreateProgram();
+            glAttachShader(screenProgram_, screenVertex);
+            glAttachShader(screenProgram_, screenFragment);
+            glLinkProgram(screenProgram_);
+            GLint linked = GL_FALSE;
+            glGetProgramiv(screenProgram_, GL_LINK_STATUS, &linked);
+            if (linked != GL_TRUE)
+                throw std::runtime_error("Screen triangle overlay program link failed");
+        } catch (...) {
+            glDeleteShader(screenVertex);
+            if (screenFragment != 0)
+                glDeleteShader(screenFragment);
+            throw;
+        }
+        glDeleteShader(screenVertex);
+        glDeleteShader(screenFragment);
+
+        glGenVertexArrays(1, &screenVao_);
+        glGenBuffers(1, &screenVbo_);
+        glBindVertexArray(screenVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, screenVbo_);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+                              reinterpret_cast<const void*>(2 * sizeof(float)));
         glBindVertexArray(static_cast<unsigned int>(previousVao));
         glBindBuffer(GL_ARRAY_BUFFER, static_cast<unsigned int>(previousBuffer));
     }
@@ -252,6 +310,104 @@ void main() {
             glEnable(GL_DEPTH_TEST);
         else
             glDisable(GL_DEPTH_TEST);
+    }
+
+
+    void OpenGLOverlayRenderer::drawScreenRects( const std::vector<ScreenFillRect>& rectangles,
+                                                 int width, int height ) {
+        if (rectangles.empty() || width <= 0 || height <= 0)
+            return;
+
+        const GLboolean scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
+        GLint previousScissor[4]{};
+        GLfloat previousClear[4]{};
+        GLboolean previousColorMask[4]{};
+        glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, previousClear);
+        glGetBooleanv(GL_COLOR_WRITEMASK, previousColorMask);
+
+        glEnable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        constexpr float scale = 1.0f / 255.0f;
+        for (const ScreenFillRect& rect : rectangles) {
+            const int left = std::clamp(rect.x, 0, width);
+            const int top = std::clamp(rect.y, 0, height);
+            const int right = static_cast<int>(std::clamp(static_cast<long long>(rect.x) + rect.width,
+                                                           0LL, static_cast<long long>(width)));
+            const int bottom = static_cast<int>(std::clamp(static_cast<long long>(rect.y) + rect.height,
+                                                            0LL, static_cast<long long>(height)));
+            if (right <= left || bottom <= top)
+                continue;
+
+            glScissor(left, height - bottom, right - left, bottom - top);
+            glClearColor(getRed(rect.color) * scale, getGreen(rect.color) * scale,
+                         getBlue(rect.color) * scale, getAlpha(rect.color) * scale);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+        glClearColor(previousClear[0], previousClear[1], previousClear[2], previousClear[3]);
+        glColorMask(previousColorMask[0], previousColorMask[1],
+                    previousColorMask[2], previousColorMask[3]);
+        glScissor(previousScissor[0], previousScissor[1], previousScissor[2], previousScissor[3]);
+        if (scissorEnabled == GL_FALSE)
+            glDisable(GL_SCISSOR_TEST);
+    }
+
+
+    void OpenGLOverlayRenderer::drawScreenTriangles( const std::vector<ScreenOverlayTriangle>& triangles,
+                                                      int width, int height ) {
+        if (triangles.empty() || width <= 0 || height <= 0)
+            return;
+
+        std::vector<float> packed;
+        packed.reserve(triangles.size() * 18);
+        constexpr float scale = 1.0f / 255.0f;
+        for (const ScreenOverlayTriangle& triangle : triangles) {
+            const std::array<Vec2, 3> corners{ triangle.a, triangle.b, triangle.c };
+            for (const Vec2& p : corners) {
+                packed.insert(packed.end(), { p.x, p.y, getRed(triangle.color) * scale,
+                    getGreen(triangle.color) * scale, getBlue(triangle.color) * scale,
+                    getAlpha(triangle.color) * scale });
+            }
+        }
+
+        GLint previousProgram = 0;
+        GLint previousVao = 0;
+        GLint previousBuffer = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previousVao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousBuffer);
+        const GLboolean previousDepth = glIsEnabled(GL_DEPTH_TEST);
+        const GLboolean previousScissor = glIsEnabled(GL_SCISSOR_TEST);
+        const GLboolean previousCull = glIsEnabled(GL_CULL_FACE);
+        const GLboolean previousBlend = glIsEnabled(GL_BLEND);
+        GLboolean previousMask = GL_TRUE;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &previousMask);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_BLEND);
+        glDepthMask(GL_FALSE);
+        glUseProgram(screenProgram_);
+        glUniform2f(glGetUniformLocation(screenProgram_, "uSize"),
+                    static_cast<float>(width), static_cast<float>(height));
+        glBindVertexArray(screenVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, screenVbo_);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(packed.size() * sizeof(float)),
+                     packed.data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(packed.size() / 6));
+
+        glBindVertexArray(static_cast<unsigned int>(previousVao));
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<unsigned int>(previousBuffer));
+        glUseProgram(static_cast<unsigned int>(previousProgram));
+        glDepthMask(previousMask);
+        if (previousDepth == GL_TRUE)
+            glEnable(GL_DEPTH_TEST);
+        if (previousScissor == GL_TRUE)
+            glEnable(GL_SCISSOR_TEST);
+        if (previousCull == GL_TRUE)
+            glEnable(GL_CULL_FACE);
+        if (previousBlend == GL_TRUE)
+            glEnable(GL_BLEND);
     }
 
 

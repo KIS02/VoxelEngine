@@ -27,6 +27,13 @@ file(GLOB_RECURSE VE_ENGINE_SOURCES CONFIGURE_DEPENDS
 )
 list(REMOVE_ITEM VE_ENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
+# Optional add-on: the shared engine must build when this directory is absent.
+option(VOXELENGINE_ENABLE_GRAPHICS_PIPELINE_VISUALIZER
+    "Build the optional graphics pipeline visualization module" ON)
+if(NOT VOXELENGINE_ENABLE_GRAPHICS_PIPELINE_VISUALIZER)
+    list(FILTER VE_ENGINE_SOURCES EXCLUDE REGEX "/src/modules/graphics_pipeline/.*\\.cpp$")
+endif()
+
 # Centralize include paths, C++ features, platform definitions, and warning flags.
 add_library(ve_build_options INTERFACE)
 target_include_directories(ve_build_options INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -41,6 +48,9 @@ endif()
 
 add_library(VoxelEngineCore STATIC ${VE_ENGINE_SOURCES})
 target_link_libraries(VoxelEngineCore PUBLIC ve_build_options glfw glad)
+if(VOXELENGINE_ENABLE_GRAPHICS_PIPELINE_VISUALIZER)
+    target_compile_definitions(VoxelEngineCore PRIVATE VE_ENABLE_GRAPHICS_PIPELINE_VISUALIZER)
+endif()
 
 if(WIN32)
     target_link_libraries(VoxelEngineCore PUBLIC
@@ -63,6 +73,10 @@ if(BUILD_TESTING)
 
     foreach(test_source IN LISTS VE_TEST_SOURCES)
         get_filename_component(test_name "${test_source}" NAME_WE)
+        if(NOT VOXELENGINE_ENABLE_GRAPHICS_PIPELINE_VISUALIZER AND
+           test_name MATCHES "^GraphicsPipeline.*Tests$")
+            continue()
+        endif()
         add_executable(${test_name} EXCLUDE_FROM_ALL "${test_source}")
         target_link_libraries(${test_name} PRIVATE VoxelEngineCore)
 

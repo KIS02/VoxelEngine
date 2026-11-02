@@ -77,6 +77,9 @@ namespace ve
         }
 
 
+        frame.voxelDrawCount = frame.draws.size();
+
+
         // Scene Object Draws
 
         scene.objects().forEach([&frame, &assets]( const SceneObject& object ) {

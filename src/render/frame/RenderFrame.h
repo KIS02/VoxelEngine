@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -58,6 +59,7 @@ namespace ve
         ToneMappingSettings toneMapping{};
 
         std::vector<RenderDraw> draws{};
+        std::size_t voxelDrawCount = 0; // Prefix of draws originating from ChunkMeshCache.
 
         UIFrameData ui{};
         SelectionOutlineSettings selectionOutline{};

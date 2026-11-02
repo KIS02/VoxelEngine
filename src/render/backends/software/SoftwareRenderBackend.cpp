@@ -58,10 +58,14 @@ namespace ve
 
             // HUD and selection outlines are SDR, drawn after Tone Mapping.
             SoftwareOverlayRenderer::drawSelectionOutline(frameBuffer_, depthBuffer_, viewport_, frame);
+            SoftwareOverlayRenderer::drawScreenRects(frameBuffer_, frame.ui);
+            SoftwareOverlayRenderer::drawScreenTriangles(frameBuffer_, frame.ui);
             SoftwareOverlayRenderer::drawCrosshair(frameBuffer_, frame.ui.crosshair);
             SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.debugOverlay);
             SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.hotbarOverlay);
             SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.inventoryOverlay);
+            for (const DebugOverlaySettings& overlay : frame.ui.additionalDebugOverlays)
+                SoftwareDebugOverlay::draw(frameBuffer_, overlay);
         }
 
         {

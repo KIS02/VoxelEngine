@@ -128,10 +128,14 @@ namespace ve
                     hdrPass_.present(frame.toneMapping);
 
                 overlayRenderer_.drawSelectionOutline(frame);
+                overlayRenderer_.drawScreenRects(frame.ui.screenRects, size.width, size.height);
+                overlayRenderer_.drawScreenTriangles(frame.ui.screenTriangles, size.width, size.height);
                 overlayRenderer_.drawCrosshair(frame.ui.crosshair, size.width, size.height);
                 debugOverlay_.draw(frame.ui.debugOverlay, size.width, size.height);
                 debugOverlay_.draw(frame.ui.hotbarOverlay, size.width, size.height);
                 debugOverlay_.draw(frame.ui.inventoryOverlay, size.width, size.height);
+                for (const DebugOverlaySettings& overlay : frame.ui.additionalDebugOverlays)
+                    debugOverlay_.draw(overlay, size.width, size.height);
             } catch (...) {
                 if (gpuQueryStarted)
                     gpuTimer_.end();

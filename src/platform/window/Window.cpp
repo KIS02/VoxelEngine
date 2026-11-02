@@ -34,6 +34,10 @@ namespace
 
             case ve::Key::F3:
                 return GLFW_KEY_F3;
+            case ve::Key::F4: return GLFW_KEY_F4;
+            case ve::Key::F5: return GLFW_KEY_F5;
+            case ve::Key::F6: return GLFW_KEY_F6;
+            case ve::Key::F7: return GLFW_KEY_F7;
 
             case ve::Key::W:
                 return GLFW_KEY_W;

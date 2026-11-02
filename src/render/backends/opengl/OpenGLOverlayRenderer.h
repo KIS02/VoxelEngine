@@ -1,10 +1,14 @@
 #pragma once
 
+#include <vector>
+
 
 namespace ve
 {
     struct RenderFrame;
     struct CrosshairSettings;
+    struct ScreenFillRect;
+    struct ScreenOverlayTriangle;
 
 
     class OpenGLOverlayRenderer {
@@ -12,6 +16,9 @@ namespace ve
             unsigned int outlineProgram_ = 0;
             unsigned int outlineVao_ = 0;
             unsigned int outlineVbo_ = 0;
+            unsigned int screenProgram_ = 0;
+            unsigned int screenVao_ = 0;
+            unsigned int screenVbo_ = 0;
 
 
         public:
@@ -23,6 +30,8 @@ namespace ve
 
             void initialize();
             void drawSelectionOutline( const RenderFrame& frame );
+            void drawScreenRects( const std::vector<ScreenFillRect>& rectangles, int width, int height );
+            void drawScreenTriangles( const std::vector<ScreenOverlayTriangle>& triangles, int width, int height );
             void drawCrosshair( const CrosshairSettings& settings, int width, int height );
     };
 }
