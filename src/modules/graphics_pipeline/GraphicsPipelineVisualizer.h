@@ -37,7 +37,7 @@ namespace ve
         bool showModuleUi = true;
         bool showGameplayUi = false;
         bool keyboardInterrupt = true;
-        int maxTriangles = 2<<16; // Per visible Chunk; subject to a global safety budget.
+        int maxTriangles = 1<<16; // Per visible Chunk; subject to a global safety budget.
     };
 
     class GraphicsPipelineVisualizer final : public IModule {

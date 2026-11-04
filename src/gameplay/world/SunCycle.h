@@ -14,7 +14,7 @@ namespace ve
         float intensity = 1.0f;
         float ambient = 0.25f;
         float diffuse = 0.75f;
-        bool castsShadows = false;
+        bool castsShadows = true;
         bool daylight = false;
     };
 
