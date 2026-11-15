@@ -22,3 +22,19 @@ runlog.txt
 /benchmark_results/
 /VoxelEngine.exe
 /runlog.txt
+
+# Portable VoxelEngine: generated and local-only files
+/build/
+/bin/
+/saves/
+/_Calendar.txt
+/_Plan.txt
+/README.txt
+/_readme.txt
+*.log
+*.bak
+*.bak.*
+*.backup
+*.backup_*
+*.tmp
+*.swp

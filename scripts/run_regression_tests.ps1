@@ -169,14 +169,11 @@ try {
             throw "Duplicate test suite name: $suiteName"
         }
 
-        # GPU parity suites need GLFW, GLAD and an active OpenGL 3.3 context.
-        # They are built and executed through verify_phase11_0.ps1 -RunGpuParity.
-        $gpuParityNames = @('LightingGpuParityTests.cpp', 'RenderFrameGpuParityTests.cpp',
-                            'ColoredLightingGpuParityTests.cpp')
-
-        if ($test.Name -in $gpuParityNames) {
+        # GPU parity tests require GLFW, GLAD, and an OpenGL context.
+        # Build and run them separately using CMake and CTest.
+        if ($test.Name -match 'GpuParityTests\.cpp$') {
             ++$skipped
-            $message = "[SKIP] $suiteName (GPU parity: run Phase 11.0 -RunGpuParity)"
+            $message = "[SKIP] $suiteName (GPU parity: run separately with CMake/CTest)"
             $results.Add($message)
             Write-Host $message -ForegroundColor Yellow
             Write-Host ""
@@ -203,7 +200,7 @@ try {
                 "-I$sourceRoot",
                 "-I$testsRoot",
                 $test.FullName
-            ) + $dependencies + @("-o", $executable)
+            ) + $dependencies + @("-o", $executable, "-lole32", "-lwindowscodecs", "-luuid")
 
             # Windows PowerShell 5.1 can treat native stderr as a PowerShell error.
             # Let the compiler finish and use its exit code as the authority.
