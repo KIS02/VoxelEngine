@@ -38,8 +38,12 @@ if not exist "%ROOT%\bin" mkdir "%ROOT%\bin"
 copy /Y "%ROOT%\build\VoxelEngine.exe" "%ROOT%\bin\VoxelEngine.exe" >nul
 if errorlevel 1 exit /b 1
 
-if exist "%ROOT%\tools\mingw\bin\libwinpthread-1.dll" (
-    copy /Y "%ROOT%\tools\mingw\bin\libwinpthread-1.dll" "%ROOT%\bin\libwinpthread-1.dll" >nul
+for %%D in (libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll) do (
+    copy /Y "%ROOT%\tools\mingw\bin\%%D" "%ROOT%\bin\%%D" >nul
+    if errorlevel 1 (
+        echo [ERROR] Failed to copy MinGW runtime: %%D
+        exit /b 1
+    )
 )
 
 echo [PASS] VoxelEngine built: %ROOT%\bin\VoxelEngine.exe
