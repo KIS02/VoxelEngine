@@ -71,6 +71,3 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_regression_tes
 
 The [test suite](tests) covers world saves, chunk streaming, gameplay, and CPU/GPU rendering parity. GPU parity tests can be built and run separately through CMake and CTest.
 
-## Credits
-
-Team F, Computer Graphics term project.
