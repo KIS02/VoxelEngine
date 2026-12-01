@@ -47,30 +47,19 @@ int main() {
     const ve::InputActions simultaneous = input.process(state, true);
     require(simultaneous.breakBlock && !simultaneous.placeBlock);
 
-    // Escape suppresses editing, first releases cursor, next press requests exit.
+    // Escape requests a pause once per press regardless of cursor capture.
     input.reset();
     state = ve::InputSnapshot{};
     state.escape = true;
     state.leftMouse = true;
-    require(input.process(state, true).releaseCursor);
-    require(!input.process(state, true).releaseCursor);
+    require(input.process(state, true).pauseRequested);
+    require(!input.process(state, true).pauseRequested);
     state.escape = false;
     state.leftMouse = false;
     input.process(state, false);
     state.escape = true;
-    const ve::InputActions exit = input.process(state, false);
-    require(exit.requestExit && !exit.breakBlock && !exit.placeBlock);
-
-    // Projection is toggled only on a press edge (P), independently of F3.
-    input.reset();
-    state = ve::InputSnapshot{};
-    state.toggleProjection = true;
-    require(input.process(state, true).toggleProjection);
-    require(!input.process(state, true).toggleProjection);
-    state.toggleProjection = false;
-    input.process(state, true);
-    state.toggleProjection = true;
-    require(input.process(state, true).toggleProjection);
+    const ve::InputActions pause = input.process(state, false);
+    require(pause.pauseRequested && !pause.breakBlock && !pause.placeBlock);
 
     // F3 toggles on the press edge, movement snapshot is preserved verbatim.
     input.reset();

@@ -47,7 +47,6 @@ namespace ve
                 inventory.set(slot, carried_);
                 carried_ = std::move(target);
             }
-
             // Right-click splits the source by ceil(n/2) or places one item.
             void rightClick( Inventory& inventory, std::size_t slot ) {
                 auto target = inventory.at(slot);
@@ -72,16 +71,5 @@ namespace ve
                 }
             }
 
-            // Preserve items when closing the UI: hand contents must have a destination.
-            bool putAway( Inventory& inventory ) {
-                if (!carried_)
-                    return true;
-                const std::uint16_t remaining = inventory.insert(*carried_);
-                if (remaining == 0)
-                    carried_.reset();
-                else
-                    carried_->count = remaining;
-                return !carried_;
-            }
     };
 }

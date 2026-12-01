@@ -18,20 +18,18 @@ int main() {
         ve::ApplicationInput input;
         ve::InputSnapshot snapshot{};
         snapshot.toggleGameMode = true;
-        snapshot.toggleProjection = true;
         ve::InputActions action = input.process(snapshot, true);
-        require(action.toggleGameMode && action.toggleProjection, "G/P simultaneous input failed");
+        require(action.toggleGameMode, "G press did not toggle game mode");
         action = input.process(snapshot, true);
-        require(!action.toggleGameMode && !action.toggleProjection, "G/P repeat triggered while held");
+        require(!action.toggleGameMode, "G repeated while held");
         snapshot.toggleGameMode = false;
-        snapshot.toggleProjection = false;
         input.process(snapshot, true);
         snapshot.toggleGameMode = true;
         action = input.process(snapshot, false);
         require(action.toggleGameMode, "G key failed when cursor released");
         input.reset();
         require(input.process(snapshot, true).toggleGameMode, "Input reset retained stale G key state");
-        std::cout << "[PASS] G gameplay mode toggle rising edge, independence from P and reset\n";
+        std::cout << "[PASS] G gameplay mode toggle rising edge and reset\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';

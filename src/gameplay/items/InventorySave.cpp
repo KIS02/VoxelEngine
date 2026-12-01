@@ -20,6 +20,8 @@ namespace ve
     namespace
     {
         using Bytes = std::vector<std::uint8_t>;
+        constexpr std::uint16_t LegacyVersion = 2;
+        constexpr std::uint16_t StarterTorchVersion = 3;
 
         void put16( Bytes& bytes, std::uint16_t v ) {
             bytes.push_back(static_cast<std::uint8_t>(v));
@@ -104,9 +106,9 @@ namespace ve
 
 
     void InventorySave::write( const std::filesystem::path& path, const Inventory& inventory,
-                               const WorldItems* world ) {
+                               const WorldItems* world, bool starterTorchGranted ) {
         Bytes bytes{ 'V', 'E', 'I', '3' };
-        put16(bytes, 2);
+        put16(bytes, starterTorchGranted ? StarterTorchVersion : LegacyVersion);
         put16(bytes, static_cast<std::uint16_t>(inventory.size()));
         put16(bytes, static_cast<std::uint16_t>(inventory.hotbarSize()));
         put16(bytes, static_cast<std::uint16_t>(inventory.selectedHotbar()));
@@ -155,7 +157,7 @@ namespace ve
     }
 
     bool InventorySave::read( const std::filesystem::path& path, Inventory& inventory,
-                              WorldItems* world ) {
+                              WorldItems* world, bool* starterTorchGranted ) {
         if (!std::filesystem::exists(path))
             return false;
         std::ifstream stream(path, std::ios::binary | std::ios::ate);
@@ -172,7 +174,9 @@ namespace ve
             get32(bytes, checksumOffset) != checksum(bytes, size - 4))
             throw std::runtime_error("Inventory signature or checksum mismatch");
         std::size_t offset = 4;
-        if (get16(bytes, offset) != 2 || get16(bytes, offset) != inventory.size() ||
+        const auto version = get16(bytes, offset);
+        if ((version != LegacyVersion && version != StarterTorchVersion) ||
+            get16(bytes, offset) != inventory.size() ||
             get16(bytes, offset) != inventory.hotbarSize())
             throw std::runtime_error("Inventory schema mismatch");
         const std::size_t selected = get16(bytes, offset);
@@ -230,6 +234,8 @@ namespace ve
             throw std::runtime_error("Saved world drops require a WorldItems destination");
         }
         inventory = std::move(next);
+        if (starterTorchGranted != nullptr)
+            *starterTorchGranted = version == StarterTorchVersion;
         return true;
     }
 }

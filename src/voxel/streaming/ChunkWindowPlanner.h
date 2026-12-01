@@ -8,6 +8,8 @@
 
 namespace ve
 {
+    inline constexpr int MaxChunkStreamingRadius = 8;
+
     struct ChunkWindowPlan
     {
         std::vector<ChunkPosition> toLoad{};

@@ -32,9 +32,9 @@ namespace ve
 
                     case BlockId::CraftingTable:
                         return { id, true, makeColor(145, 105, 65), {
-                            BlockMaterialKey::Dirt, BlockMaterialKey::Dirt,
-                            BlockMaterialKey::Stone, BlockMaterialKey::Stone,
-                            BlockMaterialKey::Stone, BlockMaterialKey::Dirt
+                            BlockMaterialKey::CraftingTableSide, BlockMaterialKey::CraftingTableSide,
+                            BlockMaterialKey::CraftingTableSide, BlockMaterialKey::CraftingTableSide,
+                            BlockMaterialKey::CraftingTableTop, BlockMaterialKey::CraftingTableSide
                         } };
 
                     case BlockId::Air:

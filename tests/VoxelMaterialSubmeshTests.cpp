@@ -61,6 +61,14 @@ namespace
             }
         }
 
+        Chunk bench;
+        bench.setBlock(0, 0, 0, BlockId::CraftingTable);
+        const auto benchMeshes = ChunkMeshBuilder::createMaterialMeshes(bench);
+        require(benchMeshes.size() == 2 &&
+                benchMeshes.at(BlockMaterialKey::CraftingTableTop).triangleCount() == 2 &&
+                benchMeshes.at(BlockMaterialKey::CraftingTableSide).triangleCount() == 10,
+                "Crafting table must use dedicated top and side textures");
+
         std::cout << "[PASS] Grass face Material mapping and UV\n";
     }
 

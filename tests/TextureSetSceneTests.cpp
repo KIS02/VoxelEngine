@@ -69,13 +69,16 @@ namespace
         std::array<std::uint64_t, 4> defaultIds{};
         for (std::size_t i = 0; i < keys.size(); ++i)
             defaultIds[i] = scene.voxelMaterialId(keys[i]);
+        const auto workbenchTop = scene.voxelMaterialId(ve::BlockMaterialKey::CraftingTableTop);
+        const auto workbenchSide = scene.voxelMaterialId(ve::BlockMaterialKey::CraftingTableSide);
 
-        ve::InputActions actions{};
         for (std::uint8_t expected = 1; expected <= 3; ++expected) {
-            actions.cycleTextureSet = true;
-            scene.update(0.0f, false, ve::MouseDelta{}, actions);
             const std::uint8_t actualIndex = expected % 3;
-            require(scene.voxelTextureSetIndex() == actualIndex, "N cycle order is incorrect");
+            scene.setVoxelTextureSet(actualIndex);
+            require(scene.voxelTextureSetIndex() == actualIndex, "Texture selection is incorrect");
+            require(scene.voxelMaterialId(ve::BlockMaterialKey::CraftingTableTop) == workbenchTop &&
+                    scene.voxelMaterialId(ve::BlockMaterialKey::CraftingTableSide) == workbenchSide,
+                    "Workbench textures must be present in every texture set");
             const ve::RenderFrame frame = makeFrame(scene, assets, ui);
             require(frame.voxelTextureSetIndex == actualIndex, "FrameBuilder lost Texture Set selection");
             sameGeometry(original, frame);

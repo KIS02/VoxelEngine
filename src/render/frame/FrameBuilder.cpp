@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <map>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 
@@ -37,6 +38,15 @@ namespace ve
         frame.view = scene.camera().viewMatrix();
         frame.projection = scene.camera().projectionMatrix(aspectRatio);
         frame.cameraPosition = scene.camera().position();
+        frame.sky.lut = scene.skyLut();
+        if (frame.sky.lut) {
+            const float halfFov = scene.camera().fieldOfViewDegrees() * std::numbers::pi_v<float> / 360.0f;
+            const float halfHeight = std::tan(halfFov);
+            frame.sky.forward = scene.camera().forward().normalized();
+            const Vec3 right = cross(frame.sky.forward, Vec3{ 0.0f, 1.0f, 0.0f }).normalized();
+            frame.sky.right = right * (halfHeight * aspectRatio);
+            frame.sky.up = cross(right, frame.sky.forward) * halfHeight;
+        }
 
 
         // Voxel Material Submesh Draws

@@ -14,6 +14,7 @@
 #include "scene/camera/Camera.h"
 #include "scene/camera/CameraController.h"
 #include "scene/voxel/VoxelWorld.h"
+#include "render/sky/AtmosphereSky.h"
 
 #include "voxel/generation/TerrainGenerationConfig.h"
 #include "voxel/streaming/ChunkStreamingController.h"
@@ -36,10 +37,14 @@ namespace ve
             OrientedBlocks orientedBlocks_{};
             bool orientationSaveWritable_ = true;
             bool inventorySaveWritable_ = true;
+            bool savedForExit_ = false;
+            bool starterTorchGranted_ = false;
             bool playerSaveWritable_ = true;
             bool worldTimeSaveWritable_ = true;
             bool sunShadowsEnabled_ = false;
             SceneObjectId sunObjectId_{};
+            AtmosphereSky sky_{};
+            SceneObjectId torchLightId_{};
             int inventoryPointerX_ = -1;
             int inventoryPointerY_ = -1;
             std::map<std::uint64_t, SceneObjectId> dropVisuals_{};
@@ -50,6 +55,8 @@ namespace ve
             WorldSeed worldSeed_ = 1337;
 
             std::uint64_t cubeMeshId_ = 0;
+            std::uint64_t dropMeshId_ = 0;
+            int chunkRadius_ = 1;
             std::uint64_t defaultMaterialId_ = 0;
             std::uint64_t textureId_ = 0;
             std::optional<VoxelRaycastHit> selectedBlock_;
@@ -68,9 +75,10 @@ namespace ve
 
         public:
             explicit DemoScene( AssetManager& assets, DemoTerrainMode terrainMode = DemoTerrainMode::Fixed,
-                                WorldSeed worldSeed = 1337 );
+                                WorldSeed worldSeed = 1337, int chunkRadius = 1 );
 
             ~DemoScene() override;
+            bool saveForExit();
 
             void resetCamera();
             void clearSelection();
@@ -79,6 +87,7 @@ namespace ve
                          const InputActions& actions ) override;
             bool inventoryOpen() const;
             bool gameplayHudWithoutCapture() const override;
+            std::shared_ptr<const SkyLut> skyLut() const override { return sky_.lut(); }
             void appendGameplayHud( UIFrameData& data, int width, int height ) const override;
             GameplaySession& gameplay();
             const GameplaySession& gameplay() const;
@@ -94,6 +103,10 @@ namespace ve
             const VoxelWorld* voxelWorld() const override;
             std::optional<VoxelRaycastHit> selectedBlock() const override;
             const CameraController& cameraController() const;
+            void setMouseSensitivity( float degreesPerPixel );
+            void setChunkRadius( int radius );
+            void setVoxelTextureSet( std::uint8_t index );
+            void setShadingModel( ShadingModel model );
             const VoxelStorage& world() const;
             std::uint64_t rebuildDirtyMeshes();
             const ChunkMeshCache& chunkMeshes() const;
@@ -109,5 +122,8 @@ namespace ve
             void populateProceduralWorld();
             void updateBlockSelection();
             void updateSunlight();
+            void updateTorchLight();
+            void updateDropVisuals( float interpolationAlpha );
+            void closeInventory( CursorReturnOrder order = CursorReturnOrder::BeforeIngredients );
     };
 }

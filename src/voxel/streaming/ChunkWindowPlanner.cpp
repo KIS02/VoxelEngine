@@ -38,7 +38,7 @@ namespace ve
 
     ChunkWindowPlan planHorizontalChunkWindow( const Vec3& cameraPosition, int radius,
                                                const VoxelStorage& storage ) {
-        if (radius < 0 || radius > 8)
+        if (radius < 0 || radius > MaxChunkStreamingRadius)
             throw std::invalid_argument("Chunk radius must be between 0 and 8");
 
         const ChunkPosition center = horizontalChunkAt(cameraPosition);

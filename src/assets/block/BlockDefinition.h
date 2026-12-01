@@ -14,7 +14,7 @@ namespace ve
 
 
     enum class BlockMaterialKey : std::uint8_t {
-        GrassTop, GrassSide, Dirt, Stone
+        GrassTop, GrassSide, Dirt, Stone, CraftingTableTop, CraftingTableSide
     };
 
 

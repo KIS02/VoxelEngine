@@ -26,9 +26,17 @@ namespace ve
 
 
     ChunkStreamingController::ChunkStreamingController( VoxelWorld& world, TerrainGenerationConfig config, int radius )
-        : world_(world), generator_(config), radius_(radius) {
-        if (radius_ < 0 || radius_ > 8)
+        : world_(world), generator_(config) {
+        setRadius(radius);
+    }
+
+    void ChunkStreamingController::setRadius( int radius ) {
+        if (radius < 0 || radius > MaxChunkStreamingRadius)
             throw std::invalid_argument("Chunk streaming radius must be between 0 and 8");
+        if (radius_ != radius) {
+            radius_ = radius;
+            lastCenter_.reset();
+        }
     }
 
 

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 
 #include "assets/block/VoxelMaterialLibrary.h"
@@ -19,6 +20,7 @@ namespace ve
     class Camera;
     class VoxelWorld;
     struct UIFrameData;
+    struct SkyLut;
 
     class Scene {
         private:
@@ -62,6 +64,7 @@ namespace ve
             virtual VoxelWorld* voxelWorld();
             virtual const VoxelWorld* voxelWorld() const;
             virtual std::optional<VoxelRaycastHit> selectedBlock() const;
+            virtual std::shared_ptr<const SkyLut> skyLut() const { return {}; }
 
             virtual bool gameplayHudWithoutCapture() const { return false; }
             virtual void appendGameplayHud( UIFrameData&, int, int ) const { }

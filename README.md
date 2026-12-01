@@ -1,77 +1,76 @@
 # VoxelEngine
 
-**VoxelEngine** is a voxel-based graphics engine developed in C++20 for a Computer Graphics term project (Team F). It renders the same scene through a CPU software renderer or an OpenGL GPU renderer and visualizes the graphics pipeline.
+A C++20 voxel engine and playable sandbox with two rendering backends. The same world runs on a custom **CPU software rasterizer** and an **OpenGL 3.3** renderer, making it possible to compare how each pipeline handles geometry, lighting, and materials.
 
-## Features
+![Procedurally generated voxel terrain beneath a golden sunset](docs/screenshots/voxel-world.jpg)
 
-- **Dual rendering backends:** C++ software rasterization and OpenGL rendering.
-- **Pipeline visualization:** Local → World → View → Clip → Screen transformations, followed by rasterization.
-- **Lighting and materials:** Blinn–Phong and metallic–roughness PBR using Cook–Torrance BRDF.
-- **Voxel world:** Procedural chunk-based terrain, block interaction, and gameplay systems.
-- **Benchmarking:** Compare CPU and GPU frame times and FPS.
+## Highlights
 
-## Rendering Architecture
+- **Two rendering pipelines** — Switch between OpenGL and software rendering at launch. Both consume the same scene data and support Blinn–Phong and metallic–roughness PBR shading.
+- **Dynamic atmosphere** — Rayleigh and Mie scattering produce a sky that changes with the sun. Both backends sample a shared sky lookup table, and terrain sunlight uses the same atmospheric transmission.
+- **Streamed voxel world** — Terrain is generated from a seed. Chunks load around the player, and block edits persist when chunks unload or the world is saved.
+- **Playable sandbox** — Explore in Creative or Survival, mine and collect drops, craft tools at a workbench, and hold a torch to light the area around you.
 
-```text
-main.cpp
-   |
-Application
-   |
-FrameBuilder -> RenderFrame
-                  |
-               RenderHost
-               /        \
-     Software Backend   OpenGL Backend
-           CPU               GPU
-```
+| Title menu | Inventory and crafting |
+| --- | --- |
+| ![VoxelEngine title screen with Single Play, Options, and Quit](docs/screenshots/title-menu.jpg) | ![Survival inventory with two grass blocks in the crafting grid and bread in the result slot](docs/screenshots/crafting.jpg) |
 
-Both rendering backends receive a `RenderFrame` containing the scene data. They differ in how the rendering work is performed.
+## Run on Windows
 
-## Portable Build (Windows)
-
-The repository includes **CMake** and **MinGW** in `tools/`, as well as GLFW and GLAD in `external/`. No separate installation of these build tools is required on a compatible Windows system.
-
-From the repository root:
+Open PowerShell in the repository root. The repository bundles CMake, MinGW, GLFW, and GLAD.
 
 ```powershell
 .\scripts\build.bat
 .\bin\VoxelEngine.exe --opengl
 ```
 
-To use the CPU renderer:
+Choose **Single Play** to start or continue your world. Open **Options** from the title or pause menu to change field of view, mouse sensitivity, chunk distance, texture set, projection, or shading.
 
 ```powershell
 .\bin\VoxelEngine.exe --software
+.\bin\VoxelEngine.exe --opengl --seed 42
 ```
 
-To run a benchmark:
+The first command runs the CPU renderer. The second opens a world with a specific seed.
+
+| Control | Action |
+| --- | --- |
+| `W A S D`, mouse | Move and look |
+| Left click / Right click | Break blocks / place blocks or use a workbench |
+| `1`–`9` or scroll | Select a hotbar slot |
+| `E` / `Q` / `F` | Open inventory / drop selected item / eat selected food |
+| `G` / `R` | Switch Creative and Survival / respawn |
+| `Esc` / `F3` | Close inventory or pause / show renderer diagnostics |
+
+## How it works
+
+```text
+Input → Application → DemoScene → GameplaySession + VoxelWorld
+                          │
+                          ▼
+                    FrameBuilder
+                          │
+                      RenderFrame
+                          │
+                       RenderHost
+                       ╱        ╲
+              CPU rasterizer    OpenGL renderer
+```
+
+The entry point for voxel storage, generation, and streaming is [`src/voxel`](src/voxel). Render-frame assembly and both backends live in [`src/render`](src/render). Gameplay rules and the pixel interface live in [`src/gameplay`](src/gameplay) and [`src/ui`](src/ui).
+
+## Benchmarks and tests
+
+Benchmark mode uses the same fixed scene on both backends and writes per-frame results to `benchmark_results/`.
 
 ```powershell
 .\bin\VoxelEngine.exe --opengl --benchmark
-```
-
-To run regression tests:
-
-```powershell
+.\bin\VoxelEngine.exe --software --benchmark
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_regression_tests.ps1
 ```
 
-VS Code launch and build configurations are included in `.vscode/`.
+The [test suite](tests) covers world saves, chunk streaming, gameplay, and CPU/GPU rendering parity. GPU parity tests can be built and run separately through CMake and CTest.
 
-## Project Layout
+## Credits
 
-| Path | Description |
-| --- | --- |
-| `src/core/` | Application and main loop |
-| `src/render/` | Render frames, lighting, pipeline, and backends |
-| `src/voxel/` | Chunks, generation, streaming, and world saves |
-| `src/gameplay/` | Player interaction and gameplay systems |
-| `assets/` | Textures and game resources |
-| `external/` | GLFW and GLAD source dependencies |
-| `tools/` | Bundled CMake and MinGW toolchain |
-| `scripts/` | Build and verification scripts |
-| `tests/` | Unit and regression tests |
-
-## Team
-
-Team F — Computer Graphics Term Project
+Team F, Computer Graphics term project.

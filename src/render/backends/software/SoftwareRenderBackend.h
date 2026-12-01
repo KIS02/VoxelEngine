@@ -2,6 +2,7 @@
 
 #include "render/api/IRenderBackend.h"
 #include "render/backends/software/resources/HdrColorBuffer.h"
+#include "render/backends/software/pipeline/sky/SoftwareSkyPass.h"
 
 
 
@@ -20,6 +21,7 @@ namespace ve
         private:
             FrameBuffer& frameBuffer_;
             HdrColorBuffer hdrBuffer_;
+            SoftwareSkyPass skyPass_;
             DepthBuffer& depthBuffer_;
             Rasterizer& rasterizer_;
             Viewport& viewport_;

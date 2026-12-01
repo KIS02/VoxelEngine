@@ -11,6 +11,7 @@
 #include "math/Color.h"
 #include "render/backends/software/FrameBuffer.h"
 #include "render/frame/RenderFrame.h"
+#include "render/overlay/OverlayFontMetrics.h"
 
 
 namespace ve
@@ -19,14 +20,12 @@ namespace ve
         private:
             using Glyph = std::array<std::uint8_t, 7>;
 
-            static constexpr int GlyphWidth = 5;
-            static constexpr int GlyphHeight = 7;
-
-            static constexpr int GlyphPixelWidth = 8;
-            static constexpr int GlyphPixelHeight = 11;
-
-            static constexpr int CharacterAdvance = 10;
-            static constexpr int LineAdvance = 15;
+            static constexpr int GlyphWidth = OverlayFontMetrics::GlyphWidth;
+            static constexpr int GlyphHeight = OverlayFontMetrics::GlyphHeight;
+            static constexpr int GlyphPixelWidth = OverlayFontMetrics::GlyphPixelWidth;
+            static constexpr int GlyphPixelHeight = OverlayFontMetrics::GlyphPixelHeight;
+            static constexpr int CharacterAdvance = OverlayFontMetrics::CharacterAdvance;
+            static constexpr int LineAdvance = OverlayFontMetrics::LineAdvance;
 
             static constexpr int Padding = 8;
             static constexpr int OriginX = 12;
@@ -118,15 +117,9 @@ namespace ve
                 const Glyph glyph = glyphFor(character);
 
                 for (int py = 0; py < GlyphPixelHeight; ++py) {
-                    const int sourceY = py * GlyphHeight / GlyphPixelHeight;
-
                     for (int px = 0; px < GlyphPixelWidth; ++px) {
-                        const int sourceX = px * GlyphWidth / GlyphPixelWidth;
-
-                        if ((glyph[sourceY] & (1u << (GlyphWidth - sourceX - 1))) == 0)
-                            continue;
-
-                        frameBuffer.setPixel(x + px, y + py, color);
+                        if (glyphPixel(glyph, px, py))
+                            frameBuffer.setPixel(x + px, y + py, color);
                     }
                 }
             }
@@ -135,7 +128,37 @@ namespace ve
         public:
             static std::array<std::uint8_t, 7> glyphRows( char character ) {
                 return glyphFor(character);
-}
+            }
+
+            static bool glyphPixel( const Glyph& glyph, int x, int y ) {
+                const int sourceX = x * GlyphWidth / GlyphPixelWidth;
+                const int sourceY = y * GlyphHeight / GlyphPixelHeight;
+                return (glyph[sourceY] & (1u << (GlyphWidth - sourceX - 1))) != 0;
+            }
+
+            static void draw( FrameBuffer& frameBuffer, const std::vector<OverlayRectangle>& rectangles ) {
+                for (const auto& [bounds, color] : rectangles) {
+                    const int right = std::min(bounds.x + bounds.width, frameBuffer.width());
+                    const int bottom = std::min(bounds.y + bounds.height, frameBuffer.height());
+                    const int alpha = getAlpha(color);
+                    for (int y = std::max(0, bounds.y); y < bottom; ++y) {
+                        for (int x = std::max(0, bounds.x); x < right; ++x) {
+                            if (alpha == 255) {
+                                frameBuffer.setPixel(x, y, color);
+                                continue;
+                            }
+                            const Color32 background = frameBuffer.pixel(x, y);
+                            const auto blend = [alpha]( int foreground, int behind ) {
+                                return static_cast<std::uint8_t>(
+                                    (foreground * alpha + behind * (255 - alpha) + 127) / 255);
+                            };
+                            frameBuffer.setPixel(x, y, makeColor(
+                                blend(getRed(color), getRed(background)), blend(getGreen(color), getGreen(background)),
+                                blend(getBlue(color), getBlue(background))));
+                        }
+                    }
+                }
+            }
 
             static void draw( FrameBuffer& frameBuffer, const DebugOverlaySettings& settings ) {
                 if (!settings.enabled || settings.lines.empty())

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "math/Color.h"
+#include "render/overlay/CrosshairGeometry.h"
 
 
 namespace ve
@@ -28,11 +29,19 @@ namespace ve
     };
 
 
+    struct OverlayRectangle
+    {
+        ScreenRect bounds;
+        Color32 color;
+    };
+
+
     struct UIFrameData
     {
         CrosshairSettings crosshair{};
         DebugOverlaySettings debugOverlay{};
-        DebugOverlaySettings inventoryOverlay{};
         DebugOverlaySettings hotbarOverlay{};
+        ScreenRect hotbarBounds{};
+        std::vector<OverlayRectangle> overlayRectangles{};
     };
 }

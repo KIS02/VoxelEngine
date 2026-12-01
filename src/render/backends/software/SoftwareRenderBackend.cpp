@@ -48,11 +48,17 @@ namespace ve
                 if (hdrBuffer_.width() != frameBuffer_.width() || hdrBuffer_.height() != frameBuffer_.height())
                     hdrBuffer_.resize(frameBuffer_.width(), frameBuffer_.height());
 
-                hdrBuffer_.clear(HdrPixel{ decodeSrgb(frame.clearColor), getAlpha(frame.clearColor) });
+                if (frame.sky.lut)
+                    skyPass_.draw(hdrBuffer_, frame.sky);
+                else
+                    hdrBuffer_.clear(HdrPixel{ decodeSrgb(frame.clearColor), getAlpha(frame.clearColor) });
                 SoftwareGeometryPass::draw(frame, rasterizer_, viewport_, &hdrBuffer_);
                 hdrBuffer_.resolve(frameBuffer_, frame.toneMapping);
             } else {
-                frameBuffer_.clear(frame.clearColor);
+                if (frame.sky.lut)
+                    skyPass_.draw(frameBuffer_, frame.sky);
+                else
+                    frameBuffer_.clear(frame.clearColor);
                 SoftwareGeometryPass::draw(frame, rasterizer_, viewport_);
             }
 
@@ -61,7 +67,7 @@ namespace ve
             SoftwareOverlayRenderer::drawCrosshair(frameBuffer_, frame.ui.crosshair);
             SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.debugOverlay);
             SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.hotbarOverlay);
-            SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.inventoryOverlay);
+            SoftwareDebugOverlay::draw(frameBuffer_, frame.ui.overlayRectangles);
         }
 
         {

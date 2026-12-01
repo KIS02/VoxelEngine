@@ -1,64 +1,35 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "input/ApplicationInput.h"
-
-
-namespace
-{
-    void require( bool condition, const char* message ) {
-        if (!condition)
-            throw std::runtime_error(message);
-    }
-}
-
+#include "ui/TitleMenu.h"
 
 int main() {
     try {
-        ve::ApplicationInput input{};
-        ve::InputSnapshot snapshot{};
-        snapshot.toggleShadingModel = true;
-        require(input.process(snapshot, true).toggleShadingModel,
-                "M must toggle on the first press");
-        require(!input.process(snapshot, true).toggleShadingModel,
-                "Holding M must not toggle repeatedly");
-        require(!input.process(snapshot, false).toggleShadingModel,
-                "Cursor release while holding M must not generate a new press");
+        constexpr int Width = 400;
+        constexpr int Height = 300;
+        ve::TitleMenu menu;
+        menu.update({ .down = true }, Width, Height);
+        menu.update({ .enter = true }, Width, Height);
+        const auto click = [&]( int row ) {
+            const auto bounds = ve::TitleMenu::buttonBounds(Width, Height, row, 7);
+            const int x = bounds.x + bounds.width / 2;
+            const int y = bounds.y + bounds.height / 2;
+            menu.update({ .pointerX = x, .pointerY = y, .click = true }, Width, Height);
+            menu.update({ .pointerX = x, .pointerY = y }, Width, Height);
+        };
 
-        snapshot.toggleShadingModel = false;
-        require(!input.process(snapshot, true).toggleShadingModel,
-                "Releasing M must not toggle");
-        snapshot.toggleShadingModel = true;
-        require(input.process(snapshot, true).toggleShadingModel,
-                "Second M press must toggle again");
+        click(5);
+        if (menu.options().shading != ve::ShadingModel::Pbr)
+            throw std::runtime_error("Shading row did not select PBR");
+        click(4);
+        if (menu.options().projection != ve::Camera::ProjectionMode::Orthographic ||
+            menu.options().shading != ve::ShadingModel::Pbr)
+            throw std::runtime_error("Projection row must change independently of shading");
+        click(5);
+        if (menu.options().shading != ve::ShadingModel::BlinnPhong)
+            throw std::runtime_error("Shading row did not return to Blinn-Phong");
 
-        input.reset();
-        snapshot = ve::InputSnapshot{};
-        snapshot.toggleProjection = true;
-        snapshot.toggleShadingModel = true;
-        const ve::InputActions both = input.process(snapshot, true);
-        require(both.toggleProjection && both.toggleShadingModel,
-                "M and P must generate independent actions");
-        require(!input.process(snapshot, true).toggleProjection &&
-                !input.process(snapshot, true).toggleShadingModel,
-                "Holding M+P must not repeat either toggle");
-
-        snapshot.toggleProjection = false;
-        snapshot.toggleShadingModel = false;
-        input.process(snapshot, true);
-        snapshot.toggleProjection = true;
-        require(input.process(snapshot, true).toggleProjection,
-                "Projection must work without a Shading toggle");
-        require(!input.process(snapshot, true).toggleShadingModel,
-                "P must never generate a Shading toggle");
-
-        input.reset();
-        snapshot = ve::InputSnapshot{};
-        snapshot.toggleShadingModel = true;
-        require(input.process(snapshot, false).toggleShadingModel,
-                "M must use the same edge contract with cursor released");
-
-        std::cout << "[PASS] M press edge, hold, release, reset and independent P key\n";
+        std::cout << "[PASS] Display options menu input\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';

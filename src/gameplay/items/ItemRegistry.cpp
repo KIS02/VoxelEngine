@@ -18,6 +18,7 @@ namespace ve
         definitions_.emplace(ItemId::WoodenShovel, ItemDefinition{ ItemId::WoodenShovel, "Wooden Shovel", ItemKind::Tool, 1 });
         definitions_.emplace(ItemId::CraftingTable, ItemDefinition{ ItemId::CraftingTable, "Crafting Table", ItemKind::Block, 64 });
         definitions_.emplace(ItemId::Bread, ItemDefinition{ ItemId::Bread, "Bread", ItemKind::Food, 64 });
+        definitions_.emplace(ItemId::Torch, ItemDefinition{ ItemId::Torch, "Torch", ItemKind::Light, 64 });
     }
 
     bool ItemRegistry::contains( ItemId id ) const {
@@ -59,6 +60,8 @@ namespace ve
                 kind = ItemKind::Tool;
             else if (fields[2] == "food")
                 kind = ItemKind::Food;
+            else if (fields[2] == "light")
+                kind = ItemKind::Light;
             else
                 throw std::invalid_argument("Invalid item kind");
 

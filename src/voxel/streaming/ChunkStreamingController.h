@@ -32,6 +32,7 @@ namespace ve
 
         public:
             ChunkStreamingController( VoxelWorld& world, TerrainGenerationConfig config, int radius );
+            void setRadius( int radius );
 
 
             ChunkStreamingResult update( const Vec3& cameraPosition );

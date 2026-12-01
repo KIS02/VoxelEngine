@@ -7,3 +7,4 @@
 102|Wooden Shovel|tool|1
 103|Crafting Table|block|64
 104|Bread|food|64
+105|Torch|light|64

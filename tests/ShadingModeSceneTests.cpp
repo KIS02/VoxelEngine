@@ -64,9 +64,8 @@ namespace
         requireOverlay(before);
 
         ve::InputActions actions{};
-        actions.toggleShadingModel = true;
-        scene.update(0.0f, false, ve::MouseDelta{}, actions);
-        require(scene.shadingModel() == otherModel(initial), "M action did not change the Scene state");
+        scene.setShadingModel(otherModel(initial));
+        require(scene.shadingModel() == otherModel(initial), "Setting did not change the Scene state");
 
         const ve::RenderFrame software = ve::FrameBuilder::build(
             scene, assets, ui, 800, 600, false, ve::RenderBackend::Software
@@ -88,14 +87,12 @@ namespace
                 scene.camera().position().z == cameraPosition.z,
                 "Shading toggle changed the camera position");
 
-        actions.toggleShadingModel = false;
         scene.update(0.0f, false, ve::MouseDelta{}, actions);
         require(scene.shadingModel() == otherModel(initial),
                 "Shading state must persist between input events");
 
-        actions.toggleShadingModel = true;
-        scene.update(0.0f, false, ve::MouseDelta{}, actions);
-        require(scene.shadingModel() == initial, "Second M action must restore initial mode");
+        scene.setShadingModel(initial);
+        require(scene.shadingModel() == initial, "Shading setting must restore initial mode");
 
         const ve::RenderFrame restored = ve::FrameBuilder::build(
             scene, assets, ui, 800, 600, false, ve::RenderBackend::Software

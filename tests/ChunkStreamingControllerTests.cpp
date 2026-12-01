@@ -42,6 +42,19 @@ namespace
         require(world.blocks().dirtyChunkCount() == 0,
                 "An unchanged camera Chunk must not mark Meshes Dirty");
 
+        const ve::Vec3 position{ 8.5f, 20.0f, 8.5f };
+        controller.setRadius(2);
+        require(controller.update(position).generated == 16 && world.blocks().chunkCount() == 25,
+                "Changing radius must expand the window without moving the camera");
+        const ve::WorldBlockPosition edit{ 33, 0, 1 };
+        world.blocks().setBlock(edit, ve::BlockId::CraftingTable);
+        controller.setRadius(1);
+        require(controller.update(position).unloaded == 16 && world.blocks().chunkCount() == 9,
+                "Decreasing radius must unload the outer ring");
+        controller.setRadius(2);
+        require(controller.update(position).restored == 1 && world.blocks().blockAt(edit) == ve::BlockId::CraftingTable,
+                "Expanding again must restore edits from the unloaded ring");
+
         std::cout << "[PASS] Initial generation and same-Chunk fast path\n";
     }
 

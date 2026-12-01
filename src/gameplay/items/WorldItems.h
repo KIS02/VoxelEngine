@@ -13,12 +13,17 @@
 
 namespace ve
 {
+    class VoxelStorage;
+
     struct WorldItem
     {
+        static constexpr float HalfExtent = 0.15f;
+
         std::uint64_t id = 0;
         ItemStack stack{};
         Vec3 position{};
         float pickupDelay = 0.65f;
+        float fallSpeed = 0.0f;
     };
 
 
@@ -79,27 +84,9 @@ namespace ve
             // The registry is explicitly bound once to prevent accepting unknown item kinds.
             explicit WorldItems( const ItemRegistry& registry ) : registry_(&registry) { }
 
-            std::vector<ItemStack> advance( float dt, const Vec3& playerEye,
-                                           Inventory& inventory, bool canCollect ) {
-                std::vector<ItemStack> collected;
-                if (!std::isfinite(dt) || dt < 0.0f)
-                    throw std::invalid_argument("Invalid item tick duration");
-                for (auto& item : drops_) {
-                    item.pickupDelay = std::max(0.0f, item.pickupDelay - dt);
-                    if (!canCollect || item.pickupDelay > 0.0f)
-                        continue;
-                    const Vec3 delta = item.position - playerEye;
-                    if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z > 2.25f)
-                        continue;
-                    const std::uint16_t before = item.stack.count;
-                    item.stack.count = inventory.insert(item.stack);
-                    if (item.stack.count < before)
-                        collected.push_back(ItemStack{ item.stack.id,
-                            static_cast<std::uint16_t>(before - item.stack.count), item.stack.metadata });
-                }
-                std::erase_if(drops_, []( const WorldItem& item ) { return item.stack.count == 0; });
-                return collected;
-            }
+            std::vector<ItemStack> advance( float dt, const Vec3& playerEye, Inventory& inventory,
+                                           bool canCollect, const VoxelStorage* terrain = nullptr,
+                                           float eyeHeight = 0.0f );
 
         private:
             const ItemRegistry* registry_ = nullptr;

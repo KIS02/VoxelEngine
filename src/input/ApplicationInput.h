@@ -9,11 +9,8 @@ namespace ve
     {
         bool escape = false;
         bool debugOverlay = false;
-        bool toggleProjection = false;
         bool toggleGameMode = false;
         bool respawn = false;
-        bool toggleShadingModel = false;
-        bool cycleTextureSet = false;
         bool leftMouse = false;
         bool breakHeld = false;
         bool toggleInventory = false;
@@ -31,9 +28,8 @@ namespace ve
 
     struct InputActions
     {
-        bool releaseCursor = false;
         bool captureCursor = false;
-        bool requestExit = false;
+        bool pauseRequested = false;
         bool toggleInventory = false;
         bool closeInventory = false;
         bool dropSelected = false;
@@ -45,12 +41,11 @@ namespace ve
         bool shiftHeld = false;
         bool inventoryLeft = false;
         bool inventoryRight = false;
+        int renderWidth = 0;
+        int renderHeight = 0;
         bool toggleDebugOverlay = false;
-        bool toggleProjection = false;
         bool toggleGameMode = false;
         bool respawn = false;
-        bool toggleShadingModel = false;
-        bool cycleTextureSet = false;
         bool breakBlock = false;
         bool breakHeld = false;
         bool placeBlock = false;
@@ -62,11 +57,8 @@ namespace ve
         private:
             bool previousEscape_ = false;
             bool previousDebugOverlay_ = false;
-            bool previousProjection_ = false;
             bool previousGameMode_ = false;
             bool previousRespawn_ = false;
-            bool previousShadingModel_ = false;
-            bool previousTextureSet_ = false;
             bool previousInventory_ = false;
             bool previousDrop_ = false;
             bool previousFood_ = false;

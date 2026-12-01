@@ -12,9 +12,9 @@ namespace ve
     class InventorySave {
         public:
             static void write( const std::filesystem::path& path, const Inventory& inventory,
-                               const WorldItems* world = nullptr );
+                               const WorldItems* world = nullptr, bool starterTorchGranted = false );
             // A missing file is not an error. Invalid files throw without mutating inventory.
             static bool read( const std::filesystem::path& path, Inventory& inventory,
-                              WorldItems* world = nullptr );
+                              WorldItems* world = nullptr, bool* starterTorchGranted = nullptr );
     };
 }

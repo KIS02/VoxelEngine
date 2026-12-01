@@ -33,6 +33,7 @@ namespace ve
             void clear( const HdrPixel& color );
             void setPixel( int x, int y, const HdrPixel& value );
             HdrPixel pixel( int x, int y ) const;
+            HdrPixel* data() { return pixels_.data(); }
             void resolve( FrameBuffer& target, const ToneMappingSettings& settings ) const;
 
             int width() const;

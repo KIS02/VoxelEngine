@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cerrno>
 #include <cmath>
+#include <numbers>
 
 #include "scene/demo/DemoChunkGenerator.h"
 #include "assets/geometry/primitives/CubeMeshGenerator.h"
@@ -22,7 +23,7 @@
 #include "ui/WorldTimeHud.h"
 #include "ui/SurvivalHud.h"
 #include "ui/InventoryHud.h"
-#include "ui/CraftingHud.h"
+#include "ui/HotbarHud.h"
 #include "assets/block/BlockName.h"
 
 #include "voxel/generation/TerrainGenerator.h"
@@ -42,8 +43,9 @@ namespace ve
         }
     }
 
-    DemoScene::DemoScene( AssetManager& assets, DemoTerrainMode terrainMode, WorldSeed worldSeed )
-        : assets_(assets), voxel_(assets.meshIds()), terrainMode_(terrainMode), worldSeed_(worldSeed) {
+    DemoScene::DemoScene( AssetManager& assets, DemoTerrainMode terrainMode, WorldSeed worldSeed, int chunkRadius )
+        : assets_(assets), voxel_(assets.meshIds()), terrainMode_(terrainMode), worldSeed_(worldSeed),
+          chunkRadius_(chunkRadius) {
 
         // Set the initial preference once; M-key input owns subsequent transitions.
         const char* pbrPreview = std::getenv("VOXELENGINE_DEMO_PBR");
@@ -53,6 +55,11 @@ namespace ve
         textureId_ = assets_.addTexture(createUVTestTexture());
         defaultMaterialId_ = assets_.addMaterial(textureId_, 1.0f, 16.0f);
         cubeMeshId_ = assets_.addMesh(CubeMeshGenerator::create(1.0f));
+        const auto& cubeMesh = assets_.mesh(cubeMeshId_);
+        auto dropVertices = cubeMesh.vertices();
+        for (auto& vertex : dropVertices)
+            vertex.color = makeColor(255, 255, 255);
+        dropMeshId_ = assets_.addMesh(MeshData(std::move(dropVertices), cubeMesh.indices()));
 
         resetCamera();
         gameplay_.loadCatalogs("assets/gameplay/blocks.txt", "assets/gameplay/items.txt");
@@ -80,7 +87,8 @@ namespace ve
             try {
                 const std::filesystem::path save = std::filesystem::path("saves") /
                     ("inventory_" + std::to_string(worldSeed_) + ".vei");
-                if (InventorySave::read(save, gameplay_.inventory(), &gameplay_.worldItems())) {
+                if (InventorySave::read(save, gameplay_.inventory(), &gameplay_.worldItems(),
+                                        &starterTorchGranted_)) {
                     std::cout << "[Inventory] Restored " << save.string() << '\n';
                 } else {
                     gameplay_.inventory().insert(ItemStack{ ItemId::Dirt, 32 });
@@ -90,6 +98,8 @@ namespace ve
                     gameplay_.inventory().insert(ItemStack{ ItemId::Bread, 4 });
                     std::cout << "[Inventory] New world starter items assigned\n";
                 }
+                if (!starterTorchGranted_)
+                    starterTorchGranted_ = gameplay_.inventory().insert(ItemStack{ ItemId::Torch, 1 }) == 0;
             } catch (const std::exception& error) {
                 inventorySaveWritable_ = false;
                 std::cerr << "[Inventory] Load rejected: " << error.what() << '\n';
@@ -214,9 +224,31 @@ namespace ve
 
         voxelMaterials_ = createVoxelMaterials(assets_);
         voxelTextureSets_[0] = voxelMaterials_;
+
+        SceneObject torch{};
+        torch.light = LightComponent{
+            .type = LightType::Point,
+            .enabled = false,
+            .castsShadows = false,
+            .color = { 1.0f, 0.51f, 0.19f },
+            .intensity = 16.0f,
+            .ambient = 0.04f,
+            .diffuse = 0.9f,
+            .range = 12.0f
+        };
+        torchLightId_ = objects().create(torch);
+        updateTorchLight();
     }
 
     DemoScene::~DemoScene() {
+        if (!savedForExit_)
+            saveForExit();
+    }
+
+    bool DemoScene::saveForExit() {
+        bool saved = terrainMode_ != DemoTerrainMode::Procedural ||
+                     (worldTimeSaveWritable_ && playerSaveWritable_ &&
+                      orientationSaveWritable_ && inventorySaveWritable_);
         if (terrainMode_ == DemoTerrainMode::Procedural && worldTimeSaveWritable_) {
             try {
                 const std::filesystem::path path = std::filesystem::path("saves") /
@@ -224,6 +256,7 @@ namespace ve
                 WorldTimeSave::write(path, gameplay_.worldClock());
                 std::cout << "[WorldTime] Saved " << path.string() << '\n';
             } catch (const std::exception& error) {
+                saved = false;
                 std::cerr << "[WorldTime] Save failed: " << error.what() << '\n';
             }
         }
@@ -234,6 +267,7 @@ namespace ve
                 PlayerSave::write(path, gameplay_.player());
                 std::cout << "[PlayerSave] Saved " << path.string() << '\n';
             } catch (const std::exception& error) {
+                saved = false;
                 std::cerr << "[PlayerSave] Save failed: " << error.what() << '\n';
             }
         }
@@ -242,41 +276,42 @@ namespace ve
                 orientedBlocks_.save(std::filesystem::path("saves") /
                     ("oriented_" + std::to_string(worldSeed_) + ".vbo"));
             } catch (const std::exception& error) {
+                saved = false;
                 std::cerr << "[Orientation] Save failed: " << error.what() << '\n';
             }
         }
+        bool inventoryReady = inventorySaveWritable_;
         try {
-            gameplay_.crafting().putAway(gameplay_.inventory(), gameplay_.worldItems(),
-                gameplay_.player().position);
+            closeInventory(CursorReturnOrder::AfterIngredients);
         } catch (const std::exception& error) {
-            inventorySaveWritable_ = false;
-            std::cerr << "[Crafting] Return ingredients failed; inventory save skipped: "
+            saved = false;
+            inventoryReady = false;
+            std::cerr << "[Inventory] Return items failed; inventory save skipped: "
                       << error.what() << '\n';
         }
 
-        if (terrainMode_ == DemoTerrainMode::Procedural && inventorySaveWritable_) {
+        if (terrainMode_ == DemoTerrainMode::Procedural && inventoryReady) {
             try {
-                if (!inventoryCursor_.putAway(gameplay_.inventory())) {
-                    gameplay_.worldItems().spawn(*inventoryCursor_.carried(), gameplay_.player().position);
-                    inventoryCursor_.restore(std::nullopt);
-                    std::cerr << "[Inventory] Full inventory: carried stack dropped to world\n";
-                }
                 InventorySave::write(std::filesystem::path("saves") /
-                    ("inventory_" + std::to_string(worldSeed_) + ".vei"), gameplay_.inventory(), &gameplay_.worldItems());
+                    ("inventory_" + std::to_string(worldSeed_) + ".vei"), gameplay_.inventory(),
+                    &gameplay_.worldItems(), starterTorchGranted_);
             } catch (const std::exception& error) {
+                saved = false;
                 std::cerr << "[Inventory] Save failed: " << error.what() << '\n';
             }
         }
-        if (!streaming_.has_value())
-            return;
-
-        try {
-            const std::filesystem::path path = savePathForSeed(worldSeed_);
-            streaming_->saveWorld(path);
-            std::cout << "[WorldSave] Saved " << path.string() << '\n';
-        } catch (const std::exception& error) {
-            std::cerr << "[WorldSave] Save failed: " << error.what() << '\n';
+        if (streaming_) {
+            try {
+                const std::filesystem::path path = savePathForSeed(worldSeed_);
+                streaming_->saveWorld(path);
+                std::cout << "[WorldSave] Saved " << path.string() << '\n';
+            } catch (const std::exception& error) {
+                saved = false;
+                std::cerr << "[WorldSave] Save failed: " << error.what() << '\n';
+            }
         }
+        savedForExit_ = saved;
+        return saved;
     }
 
 
@@ -284,14 +319,20 @@ namespace ve
         return inventoryOpen_;
     }
 
+    void DemoScene::closeInventory( CursorReturnOrder order ) {
+        auto& crafting = gameplay_.crafting();
+        crafting.putAway(gameplay_.inventory(), gameplay_.worldItems(), gameplay_.player().position,
+                         &inventoryCursor_, order);
+        crafting.setWorkbench(false);
+        inventoryOpen_ = false;
+    }
+
     bool DemoScene::gameplayHudWithoutCapture() const {
         return inventoryOpen_;
     }
 
     void DemoScene::appendGameplayHud( UIFrameData& ui, int width, int height ) const {
-        InventoryHud::append(ui, gameplay_.inventory(), inventoryCursor_, inventoryOpen_,
-                             width, height, inventoryPointerX_, inventoryPointerY_);
-        CraftingHud::append(ui, gameplay_.crafting(), inventoryOpen_);
+        HotbarHud::append(ui, gameplay_.inventory(), width, height);
         WorldTimeHud::append(ui, gameplay_.worldClock());
         SurvivalHud::append(ui, gameplay_.player());
         if (!inventoryOpen_ && gameplay_.player().mode == GameMode::Survival) {
@@ -303,6 +344,16 @@ namespace ve
                     std::string(static_cast<std::size_t>(10 - filled), '-') + "]");
             }
         }
+        if (inventoryOpen_) {
+            const auto layout = InventoryLayout::create(width, height, gameplay_.crafting().width());
+            if (layout)
+                InventoryHud::append(ui, *layout, gameplay_.inventory(), gameplay_.crafting(),
+                                     inventoryCursor_, width, height, inventoryPointerX_, inventoryPointerY_);
+            else
+                ui.hotbarOverlay.lines.push_back("ENLARGE WINDOW / E TO CLOSE");
+        }
+        const int statusHeight = 16 + static_cast<int>(ui.hotbarOverlay.lines.size()) * 15;
+        ui.hotbarOverlay.originY = std::max(0, ui.hotbarOverlay.originY - statusHeight);
     }
 
     GameplaySession& DemoScene::gameplay() {
@@ -357,7 +408,7 @@ namespace ve
         config.dirtDepth = 2;
         config.heightAmplitude = 14.0;
 
-        streaming_.emplace(voxel_, config, 1);
+        streaming_.emplace(voxel_, config, chunkRadius_);
         const std::filesystem::path path = savePathForSeed(worldSeed_);
 
         if (streaming_->loadWorld(path))
@@ -429,56 +480,118 @@ namespace ve
         sun->light->ambient = state.ambient;
         sun->light->diffuse = state.diffuse;
         sun->light->castsShadows = state.castsShadows;
+        if (terrainMode_ == DemoTerrainMode::Procedural) {
+            constexpr float Radians = std::numbers::pi_v<float> / 180.0f;
+            const Mat4 rotation = Mat4::rotationY(state.rotationDegrees.y * Radians) *
+                                  Mat4::rotationX(state.rotationDegrees.x * Radians);
+            const Vec4 direction = rotation * Vec4{ 0.0f, 0.0f, 1.0f, 0.0f };
+            sky_.update(Vec3{ direction.x, direction.y, direction.z });
+
+            const LinearRGB transmitted = sky_.lut()->sunTransmittance;
+            const float ambient = state.ambient * state.intensity;
+            const float intensity = std::max(transmitted.r, ambient);
+            // Preserve the ambient contribution while sharing one intensity with direct light.
+            sun->light->intensity = intensity;
+            sun->light->ambient = ambient / intensity;
+            sun->light->diffuse = SunCycleState{}.diffuse;
+            sun->light->color = { transmitted.r / intensity, transmitted.g / intensity, transmitted.b / intensity };
+        }
+    }
+
+    void DemoScene::updateTorchLight() {
+        SceneObject* torch = objects().find(torchLightId_);
+        if (!torch)
+            return;
+
+        const auto& inventory = gameplay_.inventory();
+        const auto& selected = inventory.at(inventory.selectedHotbar());
+        torch->position = camera_.position();
+        torch->light->enabled = gameplay_.player().alive && selected && selected->id == ItemId::Torch;
+    }
+
+    void DemoScene::updateDropVisuals( float interpolationAlpha ) {
+        const auto& drops = gameplay_.worldItems().all();
+        const auto& clock = gameplay_.clock();
+        const double seconds = (static_cast<double>(clock.ticks()) + interpolationAlpha) * clock.fixedStep();
+        const float turn = static_cast<float>(std::fmod(seconds, 4.0) / 4.0);
+
+        for (const WorldItem& drop : drops) {
+            auto found = dropVisuals_.find(drop.id);
+            if (found == dropVisuals_.end()) {
+                SceneObject preview{};
+                constexpr float Size = WorldItem::HalfExtent;
+                preview.scale = Vec3{ Size, Size, Size };
+                preview.meshAssetId = dropMeshId_;
+                preview.materialAssetId = defaultMaterialId_;
+                found = dropVisuals_.emplace(drop.id, objects().create(preview)).first;
+            }
+            if (SceneObject* preview = objects().find(found->second)) {
+                const float phase = turn + static_cast<float>(drop.id % 16) / 16.0f;
+                const float bob = 0.07f + 0.04f * std::sin(phase * 4.0f * std::numbers::pi_v<float>);
+                preview->position = drop.position + Vec3{ 0.0f, bob, 0.0f };
+                preview->rotationDegrees.y = phase * 360.0f;
+                switch (drop.stack.id) {
+                    case ItemId::Grass: preview->materialAssetId = voxelMaterialId(BlockMaterialKey::GrassSide); break;
+                    case ItemId::Dirt: preview->materialAssetId = voxelMaterialId(BlockMaterialKey::Dirt); break;
+                    case ItemId::Stone: preview->materialAssetId = voxelMaterialId(BlockMaterialKey::Stone); break;
+                    case ItemId::CraftingTable:
+                        preview->materialAssetId = voxelMaterialId(BlockMaterialKey::CraftingTableSide);
+                        break;
+                    default: break;
+                }
+            }
+        }
+
+        for (auto it = dropVisuals_.begin(); it != dropVisuals_.end();) {
+            const auto drop = std::lower_bound(drops.begin(), drops.end(), it->first,
+                []( const WorldItem& item, std::uint64_t id ) { return item.id < id; });
+            if (drop != drops.end() && drop->id == it->first) {
+                ++it;
+                continue;
+            }
+            objects().remove(it->second);
+            it = dropVisuals_.erase(it);
+        }
     }
 
     void DemoScene::update( float deltaTime, bool cursorCaptured, const MouseDelta& mouseDelta,
                             const InputActions& actions ) {
         inventoryPointerX_ = actions.cursorX;
         inventoryPointerY_ = actions.cursorY;
-        if (!gameplay_.player().alive && inventoryOpen_) {
-            if (!inventoryCursor_.putAway(gameplay_.inventory())) {
-                gameplay_.worldItems().spawn(*inventoryCursor_.carried(), gameplay_.player().position);
-                inventoryCursor_.restore(std::nullopt);
+        const bool alive = gameplay_.player().alive;
+        const bool closing = inventoryOpen_ && (!alive || actions.toggleInventory || actions.closeInventory);
+        if (closing) {
+            try {
+                closeInventory();
+            } catch (const std::length_error& error) {
+                if (actions.toggleInventory || actions.closeInventory)
+                    std::cerr << "[Inventory] Close deferred: " << error.what() << '\n';
             }
-            gameplay_.crafting().putAway(gameplay_.inventory(), gameplay_.worldItems(),
-                gameplay_.player().position);
-            gameplay_.crafting().setWorkbench(false);
-            inventoryOpen_ = false;
+        } else if (alive && actions.toggleInventory) {
+            inventoryOpen_ = true;
         }
-        if (gameplay_.player().alive && (actions.toggleInventory || actions.closeInventory)) {
-            if (inventoryOpen_) {
-                if (!inventoryCursor_.putAway(gameplay_.inventory())) {
-                    gameplay_.worldItems().spawn(*inventoryCursor_.carried(), gameplay_.player().position);
-                    inventoryCursor_.restore(std::nullopt);
-                    std::cout << "[Inventory] Inventory full; carried items dropped to world\n";
+        if (inventoryOpen_ && !closing && (actions.inventoryLeft || actions.inventoryRight)) {
+            const auto layout = InventoryLayout::create(actions.renderWidth, actions.renderHeight,
+                                                        gameplay_.crafting().width());
+            if (layout) {
+                const int x = actions.cursorX;
+                const int y = actions.cursorY;
+                if (const auto craftSlot = layout->craftingAt(x, y)) {
+                    if (actions.inventoryLeft)
+                        inventoryCursor_.leftClick(gameplay_.crafting().slots(), *craftSlot);
+                    else
+                        inventoryCursor_.rightClick(gameplay_.crafting().slots(), *craftSlot);
+                } else if (InventoryLayout::contains(layout->resultSlot(), x, y)) {
+                    if (actions.inventoryLeft)
+                        gameplay_.craftSelectedRecipe();
+                } else if (const auto slot = layout->inventoryAt(x, y)) {
+                    if (actions.inventoryLeft && actions.shiftHeld && !inventoryCursor_.carried())
+                        gameplay_.inventory().quickMove(*slot);
+                    else if (actions.inventoryLeft)
+                        inventoryCursor_.leftClick(gameplay_.inventory(), *slot);
+                    else
+                        inventoryCursor_.rightClick(gameplay_.inventory(), *slot);
                 }
-                gameplay_.crafting().putAway(gameplay_.inventory(), gameplay_.worldItems(),
-                    gameplay_.player().position);
-                gameplay_.crafting().setWorkbench(false);
-                inventoryOpen_ = false;
-            } else if (actions.toggleInventory) {
-                inventoryOpen_ = true;
-            }
-        }
-        if (inventoryOpen_) {
-            const auto craftSlot = CraftingHud::slotAt(actions.cursorX, actions.cursorY, gameplay_.crafting());
-            if (craftSlot) {
-                if (actions.inventoryLeft)
-                    inventoryCursor_.leftClick(gameplay_.crafting().slots(), *craftSlot);
-                else if (actions.inventoryRight)
-                    inventoryCursor_.rightClick(gameplay_.crafting().slots(), *craftSlot);
-            } else if (actions.inventoryLeft && CraftingHud::resultAt(
-                actions.cursorX, actions.cursorY, gameplay_.crafting())) {
-                gameplay_.craftSelectedRecipe();
-            }
-            const auto slot = InventoryHud::slotAt(actions.cursorX, actions.cursorY);
-            if (slot) {
-                if (actions.inventoryLeft && actions.shiftHeld && !inventoryCursor_.carried())
-                    gameplay_.inventory().quickMove(*slot);
-                else if (actions.inventoryLeft)
-                    inventoryCursor_.leftClick(gameplay_.inventory(), *slot);
-                else if (actions.inventoryRight)
-                    inventoryCursor_.rightClick(gameplay_.inventory(), *slot);
             }
         }
         if (actions.hotbarNumber >= 0 && actions.hotbarNumber < 9)
@@ -490,29 +603,6 @@ namespace ve
         if (actions.consumeFood && !inventoryOpen_ && cursorCaptured &&
             gameplay_.consumeSelectedFood())
             std::cout << "[Survival] Food consumed" << '\n';
-        if (actions.toggleShadingModel) {
-            shadingModel_ = shadingModel_ == ShadingModel::BlinnPhong
-                ? ShadingModel::Pbr : ShadingModel::BlinnPhong;
-            std::cout << "[Shading] " << (shadingModel_ == ShadingModel::Pbr ? "PBR" : "Blinn-Phong") << '\n';
-        }
-
-        if (actions.cycleTextureSet) {
-            const std::uint8_t next = static_cast<std::uint8_t>(
-                (activeVoxelTextureSet_ + 1) % voxelTextureSets_.size()
-            );
-            if (!loadedTextureSets_[next]) {
-                const auto configs = voxelTextureSetConfigs();
-                voxelTextureSets_[next] = createVoxelTextureSetMaterials(
-                    assets_, voxelTextureSets_[0], configs[next - 1]
-                );
-                loadedTextureSets_[next] = true;
-            }
-            voxelMaterials_ = voxelTextureSets_[next];
-            activeVoxelTextureSet_ = next;
-            std::cout << "[TextureSet] Active: " <<
-                (next == 0 ? "Default" : next == 1 ? "Set 1" : "Set 2") << '\n';
-        }
-
         if (actions.toggleGameMode && gameplay_.player().alive) {
             try {
                 gameplay_.toggleMode();
@@ -573,29 +663,7 @@ namespace ve
         const GameplayClockResult gameplayTime = gameplay_.advance(deltaTime);
         if (gameplayTime.steps > 0)
             updateSunlight();
-        // World drops use SceneObject visuals; the source of truth remains GameplaySession.
-        for (const WorldItem& drop : gameplay_.worldItems().all()) {
-            auto found = dropVisuals_.find(drop.id);
-            if (found == dropVisuals_.end()) {
-                SceneObject preview{};
-                preview.position = drop.position;
-                preview.scale = Vec3{ 0.24f, 0.24f, 0.24f };
-                preview.meshAssetId = cubeMeshId_;
-                preview.materialAssetId = defaultMaterialId_;
-                dropVisuals_.emplace(drop.id, objects().create(preview));
-            } else if (SceneObject* preview = objects().find(found->second)) {
-                preview->position = drop.position;
-            }
-        }
-        for (auto it = dropVisuals_.begin(); it != dropVisuals_.end();) {
-            const bool exists = std::any_of(gameplay_.worldItems().all().begin(),
-                gameplay_.worldItems().all().end(), [&]( const WorldItem& drop ) {
-                    return drop.id == it->first;
-                });
-            if (exists) { ++it; continue; }
-            objects().remove(it->second);
-            it = dropVisuals_.erase(it);
-        }
+        updateDropVisuals(gameplayTime.interpolationAlpha);
         if (gameplay_.player().mode == GameMode::Survival)
             camera_.setPosition(gameplay_.player().position);
         if (gameplayTime.discardedSeconds > 0.0 && gameplay_.clock().ticks() % 60 < 8)
@@ -673,7 +741,8 @@ namespace ve
                         default: break;
                     }
                 }
-                if (placedType == BlockId::Air && gameplay_.player().mode == GameMode::Creative)
+                if (placedType == BlockId::Air && gameplay_.player().mode == GameMode::Creative &&
+                    (!selectedItem || selectedItem->id != ItemId::Torch))
                     placedType = BlockId::Dirt;
                 if (placedType != BlockId::Air && gameplay_.player().alive) {
                     const CollisionAabb playerBounds = gameplay_.playerBounds();
@@ -755,6 +824,7 @@ namespace ve
         // Refresh the Selected Block After All VoxelStorage Changes
 
         updateBlockSelection();
+        updateTorchLight();
     }
 
     std::uint64_t DemoScene::rebuildDirtyMeshes() {
@@ -774,6 +844,35 @@ namespace ve
     }
     const CameraController& DemoScene::cameraController() const {
         return controller_;
+    }
+    void DemoScene::setMouseSensitivity( float degreesPerPixel ) {
+        controller_.setMouseSensitivity(degreesPerPixel);
+    }
+    void DemoScene::setChunkRadius( int radius ) {
+        if (streaming_) {
+            streaming_->setRadius(radius);
+            chunkRadius_ = radius;
+            const float farPlane = std::max(100.0f, (radius + 1) * Chunk::Size * 1.42f + 24.0f);
+            camera_.setClippingPlanes(camera_.nearPlane(), farPlane);
+        }
+    }
+
+    void DemoScene::setVoxelTextureSet( std::uint8_t index ) {
+        if (index >= voxelTextureSets_.size())
+            throw std::out_of_range("Invalid voxel texture set");
+        if (index == activeVoxelTextureSet_)
+            return;
+        if (!loadedTextureSets_[index]) {
+            const auto configs = voxelTextureSetConfigs();
+            voxelTextureSets_[index] = createVoxelTextureSetMaterials(assets_, voxelTextureSets_[0], configs[index - 1]);
+            loadedTextureSets_[index] = true;
+        }
+        voxelMaterials_ = voxelTextureSets_[index];
+        activeVoxelTextureSet_ = index;
+    }
+
+    void DemoScene::setShadingModel( ShadingModel model ) {
+        shadingModel_ = model;
     }
     std::uint64_t DemoScene::voxelMaterialId() const {
         return defaultMaterialId_;

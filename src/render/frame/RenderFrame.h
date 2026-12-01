@@ -11,6 +11,7 @@
 #include "render/lighting/Lighting.h"
 #include "render/frame/ShadingModel.h"
 #include "render/color/ToneMapping.h"
+#include "render/sky/AtmosphereSky.h"
 #include "ui/UIFrameData.h"
 
 
@@ -56,6 +57,7 @@ namespace ve
         ShadingModel shadingModel = ShadingModel::BlinnPhong;
         std::uint8_t voxelTextureSetIndex = 0;
         ToneMappingSettings toneMapping{};
+        SkyView sky{};
 
         std::vector<RenderDraw> draws{};
 

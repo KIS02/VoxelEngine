@@ -1,49 +1,36 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "input/ApplicationInput.h"
-
-
-namespace
-{
-    void require( bool condition, const char* message ) {
-        if (!condition)
-            throw std::runtime_error(message);
-    }
-}
-
+#include "ui/TitleMenu.h"
 
 int main() {
     try {
-        ve::ApplicationInput input{};
-        ve::InputSnapshot snapshot{};
-        snapshot.cycleTextureSet = true;
+        constexpr int Width = 400;
+        constexpr int Height = 300;
+        ve::TitleMenu menu;
+        menu.update({ .down = true }, Width, Height);
+        menu.update({ .enter = true }, Width, Height);
+        const auto click = [&]( int row ) {
+            const auto bounds = ve::TitleMenu::buttonBounds(Width, Height, row, 7);
+            const int x = bounds.x + bounds.width / 2;
+            const int y = bounds.y + bounds.height / 2;
+            menu.update({ .pointerX = x, .pointerY = y, .click = true }, Width, Height);
+            menu.update({ .pointerX = x, .pointerY = y }, Width, Height);
+        };
 
-        require(input.process(snapshot, true).cycleTextureSet, "First N press was not detected");
-        require(!input.process(snapshot, true).cycleTextureSet, "Holding N repeated a press");
-        require(!input.process(snapshot, false).cycleTextureSet, "Cursor state retriggered N");
+        for (unsigned char index : { 1, 2, 0 }) {
+            click(3);
+            if (menu.options().textureSet != index)
+                throw std::runtime_error("Texture set selection did not cycle");
+        }
+        click(2);
+        if (menu.options().chunkRadius != 2 || menu.options().textureSet != 0)
+            throw std::runtime_error("Chunk distance must change independently of the texture set");
+        menu.update({ .left = true }, Width, Height);
+        if (menu.options().chunkRadius != 1)
+            throw std::runtime_error("Left arrow did not reduce chunk distance");
 
-        snapshot.cycleTextureSet = false;
-        require(!input.process(snapshot, true).cycleTextureSet, "N release generated a press");
-        snapshot.cycleTextureSet = true;
-        require(input.process(snapshot, true).cycleTextureSet, "Second N press was not detected");
-
-        input.reset();
-        snapshot.toggleProjection = true;
-        snapshot.toggleShadingModel = true;
-        const ve::InputActions all = input.process(snapshot, true);
-        require(all.cycleTextureSet && all.toggleProjection && all.toggleShadingModel,
-                "N, P and M must be independent");
-        require(!input.process(snapshot, true).cycleTextureSet,
-                "Holding N with M+P should not repeat");
-
-        input.reset();
-        snapshot = ve::InputSnapshot{};
-        snapshot.cycleTextureSet = true;
-        require(input.process(snapshot, false).cycleTextureSet,
-                "N must work when cursor is released");
-
-        std::cout << "[PASS] N press edge, hold, release, reset, M/P independence\n";
+        std::cout << "[PASS] Display options menu input\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';

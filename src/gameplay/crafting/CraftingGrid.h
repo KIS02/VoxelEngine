@@ -15,6 +15,8 @@
 
 namespace ve
 {
+    enum class CursorReturnOrder { BeforeIngredients, AfterIngredients };
+
     class CraftingGrid {
         private:
             Inventory slots_;
@@ -66,20 +68,33 @@ namespace ve
                 return true;
             }
 
-            void putAway( Inventory& inventory, WorldItems& world, const Vec3& position ) {
+            // Stage inventory changes and roll back drops if any stack cannot be returned.
+            void putAway( Inventory& inventory, WorldItems& world, const Vec3& position,
+                          InventoryCursor* cursor = nullptr,
+                          CursorReturnOrder order = CursorReturnOrder::BeforeIngredients ) {
+                std::size_t firstInput = 0;
+                while (firstInput < slots_.size() && !slots_.at(firstInput))
+                    ++firstInput;
+                if ((!cursor || !cursor->carried()) && firstInput == slots_.size())
+                    return;
+
                 Inventory destination = inventory;
                 std::vector<std::uint64_t> spawned;
+                spawned.reserve(slots_.size() + 1);
+                const auto returnStack = [&]( ItemStack stack ) {
+                    stack.count = destination.insert(stack);
+                    if (stack.count != 0)
+                        spawned.push_back(world.spawn(std::move(stack), position));
+                };
                 try {
-                    for (std::size_t i = 0; i < slots_.size(); ++i) {
-                        if (!slots_.at(i))
-                            continue;
-                        ItemStack current = *slots_.at(i);
-                        const std::uint16_t remainder = destination.insert(current);
-                        if (remainder != 0) {
-                            current.count = remainder;
-                            spawned.push_back(world.spawn(current, position));
-                        }
+                    if (cursor && cursor->carried() && order == CursorReturnOrder::BeforeIngredients)
+                        returnStack(*cursor->carried());
+                    for (std::size_t i = firstInput; i < slots_.size(); ++i) {
+                        if (slots_.at(i))
+                            returnStack(*slots_.at(i));
                     }
+                    if (cursor && cursor->carried() && order == CursorReturnOrder::AfterIngredients)
+                        returnStack(*cursor->carried());
                 } catch (...) {
                     for (std::uint64_t id : spawned)
                         world.remove(id);
@@ -89,6 +104,8 @@ namespace ve
                 inventory = std::move(destination);
                 for (std::size_t i = 0; i < slots_.size(); ++i)
                     slots_.set(i, std::nullopt);
+                if (cursor)
+                    cursor->restore(std::nullopt);
             }
     };
 }

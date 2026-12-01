@@ -220,7 +220,8 @@ namespace ve
             events_.publish(GameplayEvent{ GameplayEventType::WorldDayChanged, player_.id,
                 player_.position, player_.mode, std::to_string(worldClock_.day()) });
 
-        const auto collected = worldItems_.advance(deltaTime, player_.position, inventory_, player_.alive);
+        const auto collected = worldItems_.advance(deltaTime, player_.position, inventory_, player_.alive,
+                                                    miningVoxels_, character_.collider().eyeHeight);
         for (const ItemStack& item : collected)
             events_.publish(GameplayEvent{ GameplayEventType::ItemPickedUp, player_.id,
                 player_.position, player_.mode, std::to_string(static_cast<int>(item.id)) });

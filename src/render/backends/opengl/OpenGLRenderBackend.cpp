@@ -119,6 +119,7 @@ namespace ve
                 }
                 clear.clearDepth = true;
                 renderer_.submit(clear);
+                skyPass_.draw(frame.sky, frame.toneMapping.enabled);
 
                 OpenGLGeometryPass::draw(frame, renderer_, resources_, measuredRenderStatistics(),
                                          &shadowPass_, frame.toneMapping.enabled);
@@ -131,7 +132,7 @@ namespace ve
                 overlayRenderer_.drawCrosshair(frame.ui.crosshair, size.width, size.height);
                 debugOverlay_.draw(frame.ui.debugOverlay, size.width, size.height);
                 debugOverlay_.draw(frame.ui.hotbarOverlay, size.width, size.height);
-                debugOverlay_.draw(frame.ui.inventoryOverlay, size.width, size.height);
+                debugOverlay_.draw(frame.ui.overlayRectangles, size.width, size.height);
             } catch (...) {
                 if (gpuQueryStarted)
                     gpuTimer_.end();

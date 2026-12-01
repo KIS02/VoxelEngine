@@ -25,7 +25,9 @@ namespace
 int main() {
     try {
         ve::GameplaySession session;
-        require(session.items().size() == 8, "Missing builtin item definitions");
+        require(session.items().size() == 9, "Missing builtin item definitions");
+        require(session.items().definition(ve::ItemId::Torch).kind == ve::ItemKind::Light,
+                "Torch must be a light item");
         require(session.blocks().size() == 5, "Missing builtin block definitions");
         require(session.blocks().definition(ve::BlockId::Stone).visual.solid, "Stone collision flag changed");
         require(session.items().definition(ve::ItemId::Stone).maxStack == 64, "Unexpected stack limit");

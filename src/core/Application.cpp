@@ -9,13 +9,17 @@
 #include "scene/camera/Camera.h"
 #include "scene/voxel/VoxelWorld.h"
 #include "ui/UIManager.h"
+#include "ui/TitleMenu.h"
 #include "input/ApplicationInput.h"
 #include "render/host/RenderHost.h"
 #include "scene/demo/DemoScene.h"
 
 #include <iostream>
+#include <chrono>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
+#include <thread>
 
 #include "benchmark/BenchmarkCpuTimer.h"
 #include "benchmark/BenchmarkRenderStatisticsCollector.h"
@@ -29,6 +33,8 @@ namespace ve
     struct Application::Impl
     {
         RenderBackend backend_;
+        DemoTerrainMode terrainMode_;
+        std::uint64_t worldSeed_;
         Window window_;
         Timer timer_;
         AssetManager assets_;
@@ -38,9 +44,16 @@ namespace ve
         ApplicationInput input_;
         InputActions inputActions_{};
         UIManager ui_;
+        MenuOptions menuOptions_{};
+        std::optional<TitleMenu> pauseMenu_;
 
 
         explicit Impl( RenderBackend backend, bool proceduralTerrain, std::uint64_t seed );
+        void startWorld( const MenuOptions& options );
+        void applyOptions( const MenuOptions& options );
+        MenuInput readMenuInput( RenderSize size ) const;
+        std::optional<MenuOptions> showTitleMenu( std::uint64_t& frameIndex );
+        void processPauseMenu();
         DemoScene& demo();
         const DemoScene& demo() const;
         void processInput();
@@ -53,18 +66,25 @@ namespace ve
 
     Application::Impl::Impl( RenderBackend backend, bool proceduralTerrain, std::uint64_t seed )
         : backend_(backend),
+        terrainMode_(proceduralTerrain ? DemoTerrainMode::Procedural : DemoTerrainMode::Fixed),
+        worldSeed_(seed),
         window_(800, 600, "Voxel Engine", backend == RenderBackend::OpenGL
             ? WindowClientApi::OpenGL : WindowClientApi::None), renderer_(backend, window_) {
+        const char* pbr = std::getenv("VOXELENGINE_DEMO_PBR");
+        if (pbr && pbr[0] == '1' && pbr[1] == '\0')
+            menuOptions_.shading = ShadingModel::Pbr;
+    }
 
-        const DemoTerrainMode mode = proceduralTerrain ? DemoTerrainMode::Procedural : DemoTerrainMode::Fixed;
-
-        auto scene = std::make_unique<DemoScene>(assets_, mode, seed);
-
+    void Application::Impl::startWorld( const MenuOptions& options ) {
+        auto scene = std::make_unique<DemoScene>(assets_, terrainMode_, worldSeed_, options.chunkRadius);
         demo_ = scene.get();
         if (!sceneManager_.add("demo", std::move(scene)) ||
             !sceneManager_.requestActivation("demo") || !sceneManager_.applyPendingActivation())
             throw std::runtime_error("Unable to activate demo Scene");
 
+        applyOptions(options);
+        input_.reset();
+        inputActions_ = {};
         window_.setCursorCaptured(true);
         // Diagnostics
 
@@ -93,15 +113,12 @@ namespace ve
         std::cout << "[Controls] WASD: Move | Space: Up | Left Shift: Down"
                   << std::endl;
 
-        std::cout << "[Controls] P: Toggle Perspective/Orthographic" << std::endl;
         std::cout << "[Controls] G: Creative/Survival | R: Respawn" << std::endl;
         std::cout << "[Controls] Survival: WASD Walk | Space Jump | Left Shift Sprint" << std::endl;
         std::cout << "[Controls] F: Eat selected food | R: Respawn | G: Game Mode" << std::endl;
-        std::cout << "[Controls] M: Toggle Blinn-Phong/PBR" << std::endl;
-        std::cout << "[Controls] N: Default/Set 1/Set 2 Texture Cycle" << std::endl;
         std::cout << "[Controls] Mouse: Look | Left Click: Break Block"
                   << " | Right Click: Place Dirt"
-                  << " | Escape: Release/Exit"
+                  << " | Escape: Pause"
                   << std::endl;
 
         std::cout << "[Controls] Left Click with Free Cursor: Capture Mouse"
@@ -113,6 +130,93 @@ namespace ve
         if (!demo().chunkRemovalDemoEnabled()) {
             std::cout << "[Demo] Automatic Chunk removal disabled"
                       << std::endl;
+        }
+
+        timer_.tick();
+    }
+
+    void Application::Impl::applyOptions( const MenuOptions& options ) {
+        menuOptions_ = options;
+        demo().camera().setFieldOfViewDegrees(static_cast<float>(options.fieldOfView));
+        demo().setMouseSensitivity(static_cast<float>(options.mouseSensitivity) / 1000.0f);
+        demo().setChunkRadius(options.chunkRadius);
+        demo().setVoxelTextureSet(options.textureSet);
+        demo().camera().setProjectionMode(options.projection);
+        demo().setShadingModel(options.shading);
+    }
+
+    MenuInput Application::Impl::readMenuInput( RenderSize size ) const {
+        const Vec2 pointer = window_.cursorPosition(size.width, size.height);
+        return {
+            .pointerX = static_cast<int>(pointer.x),
+            .pointerY = static_cast<int>(pointer.y),
+            .click = window_.isMouseButtonPressed(MouseButton::Left),
+            .up = window_.isKeyPressed(Key::Up),
+            .down = window_.isKeyPressed(Key::Down),
+            .left = window_.isKeyPressed(Key::Left),
+            .right = window_.isKeyPressed(Key::Right),
+            .enter = window_.isKeyPressed(Key::Enter),
+            .escape = window_.isKeyPressed(Key::Escape)
+        };
+    }
+
+    std::optional<MenuOptions> Application::Impl::showTitleMenu( std::uint64_t& frameIndex ) {
+        TitleMenu menu(menuOptions_);
+        menu.ignoreHeldInput(readMenuInput(renderer_.framebufferSize()));
+        while (!window_.shouldClose()) {
+            window_.pollEvents();
+            if (window_.shouldClose())
+                break;
+
+            const auto size = renderer_.framebufferSize();
+            if (size.width <= 0 || size.height <= 0) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                continue;
+            }
+
+            const auto command = menu.update(readMenuInput(size), size.width, size.height);
+            if (command == MenuCommand::Quit) {
+                window_.requestClose();
+                break;
+            }
+
+            RenderFrame frame{};
+            menu.append(frame.ui, size.width, size.height);
+            BenchmarkCpuTimings timings{};
+            FrameBuilder::submit(renderer_, frame, timings, ++frameIndex, nullptr);
+            std::uint64_t gpuFrameId = 0;
+            BenchmarkGpuTiming timing{};
+            while (renderer_.tryPopGpuTiming(gpuFrameId, timing)) { }
+
+            if (command == MenuCommand::StartGame)
+                return menu.options();
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        }
+        return std::nullopt;
+    }
+
+    void Application::Impl::processPauseMenu() {
+        const auto size = renderer_.framebufferSize();
+        if (size.width <= 0 || size.height <= 0)
+            return;
+
+        const auto command = pauseMenu_->update(readMenuInput(size), size.width, size.height);
+        if (command == MenuCommand::Resume) {
+            applyOptions(pauseMenu_->options());
+            pauseMenu_.reset();
+            window_.setCursorCaptured(true);
+        } else if (command == MenuCommand::SaveAndQuit) {
+            if (!demo().saveForExit()) {
+                pauseMenu_->showSaveError();
+                return;
+            }
+            menuOptions_ = pauseMenu_->options();
+            pauseMenu_.reset();
+            demo_ = nullptr;
+            sceneManager_ = SceneManager{};
+            assets_ = AssetManager{};
+            ui_ = UIManager{};
         }
     }
 
@@ -128,18 +232,19 @@ namespace ve
         InputSnapshot snapshot{};
         snapshot.escape = window_.isKeyPressed(Key::Escape);
         snapshot.debugOverlay = window_.isKeyPressed(Key::F3);
-        snapshot.toggleProjection = window_.isKeyPressed(Key::P);
         snapshot.toggleGameMode = window_.isKeyPressed(Key::G);
         snapshot.respawn = window_.isKeyPressed(Key::R);
-        snapshot.toggleShadingModel = window_.isKeyPressed(Key::M);
-        snapshot.cycleTextureSet = window_.isKeyPressed(Key::N);
         snapshot.toggleInventory = window_.isKeyPressed(Key::E);
         snapshot.dropSelected = window_.isKeyPressed(Key::Q);
         snapshot.consumeFood = window_.isKeyPressed(Key::F);
         snapshot.shiftHeld = window_.isKeyPressed(Key::LeftShift);
-        const Vec2 pointer = window_.cursorPosition();
-        snapshot.cursorX = static_cast<int>(pointer.x);
-        snapshot.cursorY = static_cast<int>(pointer.y);
+        RenderSize inputSize{};
+        if (demo().inventoryOpen() || snapshot.toggleInventory) {
+            inputSize = renderer_.framebufferSize();
+            const Vec2 pointer = window_.cursorPosition(inputSize.width, inputSize.height);
+            snapshot.cursorX = static_cast<int>(pointer.x);
+            snapshot.cursorY = static_cast<int>(pointer.y);
+        }
         snapshot.hotbarScroll = window_.takeScrollSteps();
         for (int number = 0; number < 9; ++number) {
             if (window_.isKeyPressed(static_cast<Key>(static_cast<int>(Key::Digit1) + number))) {
@@ -156,6 +261,14 @@ namespace ve
         snapshot.movement.up = window_.isKeyPressed(Key::Space);
         snapshot.movement.down = window_.isKeyPressed(Key::LeftShift);
         inputActions_ = input_.process(snapshot, window_.isCursorCaptured(), demo().inventoryOpen());
+        inputActions_.renderWidth = inputSize.width;
+        inputActions_.renderHeight = inputSize.height;
+        if (inputActions_.pauseRequested) {
+            window_.setCursorCaptured(false);
+            pauseMenu_.emplace(menuOptions_, true);
+            pauseMenu_->ignoreHeldInput(readMenuInput(renderer_.framebufferSize()));
+            return;
+        }
         if (demo().gameplay().player().alive &&
             (inputActions_.toggleInventory || inputActions_.closeInventory)) {
             if (inputActions_.toggleInventory && !demo().inventoryOpen())
@@ -168,27 +281,10 @@ namespace ve
             ui_.toggleDebug();
             std::cout << "[DebugOverlay] " << (ui_.debugEnabled() ? "Enabled" : "Disabled") << '\n';
         }
-        if (inputActions_.releaseCursor) {
-            window_.setCursorCaptured(false);
-            std::cout << "[Input] Cursor released\n";
-        } else if (inputActions_.captureCursor) {
+        if (inputActions_.captureCursor) {
             window_.setCursorCaptured(true);
             std::cout << "[Input] Cursor captured\n";
         }
-        if (inputActions_.toggleProjection) {
-            Camera& camera = sceneManager_.active()->camera();
-            const Camera::ProjectionMode next = camera.projectionMode() == Camera::ProjectionMode::Perspective
-                ? Camera::ProjectionMode::Orthographic : Camera::ProjectionMode::Perspective;
-            camera.setProjectionMode(next);
-            std::cout << "[Camera] Projection: "
-                      << (next == Camera::ProjectionMode::Perspective ? "Perspective" : "Orthographic") << '\n';
-        }
-        if (demo().inventoryOpen() || inputActions_.toggleInventory) {
-            inputActions_.captureCursor = false;
-            inputActions_.releaseCursor = false;
-        }
-        if (inputActions_.requestExit)
-            window_.requestClose();
     }
 
     void Application::Impl::update( float deltaTime ) {
@@ -231,6 +327,11 @@ namespace ve
                     *sceneManager_.active(), assets_, ui_, size.width, size.height,
                     window_.isCursorCaptured(), backend_
                 ));
+                if (pauseMenu_) {
+                    frame->ui = {};
+                    frame->selectionOutline.enabled = false;
+                    pauseMenu_->append(frame->ui, size.width, size.height);
+                }
 
                 renderStatistics = BenchmarkRenderStatisticsCollector::collect(
                     *frame, chunkCount
@@ -256,8 +357,10 @@ namespace ve
 
     void Application::Impl::run( bool benchmarkMode ) {
         std::cout << "Voxel Engine Started\n";
+        std::uint64_t frameIndex = 0;
         BenchmarkSession benchmark{};
         if (benchmarkMode) {
+            startWorld(menuOptions_);
             demo().resetCamera();
             demo().clearSelection();
             demo().disableChunkRemovalDemo();
@@ -297,8 +400,13 @@ namespace ve
                             window_.requestedSwapInterval());
         }
 
-        std::uint64_t frameIndex = 0;
         while (!window_.shouldClose()) {
+            if (!demo_) {
+                const auto options = showTitleMenu(frameIndex);
+                if (!options)
+                    break;
+                startWorld(*options);
+            }
             BenchmarkCpuTimings cpuTimings{};
             BenchmarkRenderStatistics renderStatistics{};
             double backendCallWallMs = 0.0;
@@ -312,15 +420,21 @@ namespace ve
                     BenchmarkCpuScope eventScope(cpuTimings.eventPollMs);
                     window_.pollEvents();
                 }
-                if (benchmarkMode && window_.shouldClose())
+                if (window_.shouldClose())
                     break;
                 const float deltaTime = timer_.tick();
                 if (!benchmarkMode) {
+                    const bool wasPaused = pauseMenu_.has_value();
                     {
                         BenchmarkCpuScope inputScope(cpuTimings.inputMs);
-                        processInput();
+                        if (wasPaused)
+                            processPauseMenu();
+                        else
+                            processInput();
                     }
-                    {
+                    if (!demo_)
+                        continue;
+                    if (!wasPaused && !pauseMenu_) {
                         BenchmarkCpuScope updateScope(cpuTimings.updateMs);
                         update(deltaTime);
                     }

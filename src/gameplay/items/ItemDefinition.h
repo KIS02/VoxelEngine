@@ -15,14 +15,16 @@ namespace ve
         WoodenAxe = 101,
         WoodenShovel = 102,
         CraftingTable = 103,
-        Bread = 104
+        Bread = 104,
+        Torch = 105
     };
 
 
     enum class ItemKind {
         Block,
         Tool,
-        Food
+        Food,
+        Light
     };
 
 

@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@
 #include <GLFW/glfw3.h>
 
 #include "render/frame/RenderFrame.h"
+#include "render/overlay/OverlayFontMetrics.h"
 #include "render/overlay/SoftwareDebugOverlay.h"
 
 
@@ -39,13 +41,12 @@ namespace ve
             };
 
 
-            static constexpr int GlyphWidth = 5;
-            static constexpr int GlyphHeight = 7;
-            static constexpr int GlyphPixelWidth = 8;
-            static constexpr int GlyphPixelHeight = 11;
-
-            static constexpr int CharacterAdvance = 10;
-            static constexpr int LineAdvance = 15;
+            static constexpr int GlyphWidth = OverlayFontMetrics::GlyphWidth;
+            static constexpr int GlyphHeight = OverlayFontMetrics::GlyphHeight;
+            static constexpr int GlyphPixelWidth = OverlayFontMetrics::GlyphPixelWidth;
+            static constexpr int GlyphPixelHeight = OverlayFontMetrics::GlyphPixelHeight;
+            static constexpr int CharacterAdvance = OverlayFontMetrics::CharacterAdvance;
+            static constexpr int LineAdvance = OverlayFontMetrics::LineAdvance;
             static constexpr int Padding = 8;
             static constexpr int OriginX = 12;
             static constexpr int OriginY = 12;
@@ -411,6 +412,30 @@ void main() {
                            0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f, 0.6f });
 
 
+                drawVertices(background, textVertices_, width, height);
+            }
+
+
+            void draw( const std::vector<OverlayRectangle>& rectangles, int width, int height ) {
+                if (rectangles.empty() || width <= 0 || height <= 0)
+                    return;
+
+                std::vector<Vertex> vertices;
+                vertices.reserve(rectangles.size() * 6);
+                constexpr float Scale = 1.0f / 255.0f;
+                for (const auto& [bounds, color] : rectangles) {
+                    appendQuad(vertices, bounds.x, bounds.y, bounds.x + bounds.width,
+                               bounds.y + bounds.height, 0.0f, 0.0f, 0.0f, 0.0f,
+                               { getRed(color) * Scale, getGreen(color) * Scale,
+                                 getBlue(color) * Scale, getAlpha(color) * Scale });
+                }
+                drawVertices(vertices, {}, width, height);
+            }
+
+
+        private:
+            void drawVertices( std::span<const Vertex> background, std::span<const Vertex> text,
+                               int width, int height ) {
                 // Save the Existing OpenGL State
 
                 GLint previousProgram = 0;
@@ -491,11 +516,10 @@ void main() {
 
                 // Draw Glyphs Using Bitmap Atlas
 
-                if (!textVertices_.empty()) {
+                if (!text.empty()) {
                     glUniform1i(textModeLocation_, 1);
-                    glBufferData(GL_ARRAY_BUFFER, textVertices_.size() * sizeof(Vertex),
-                                 textVertices_.data(), GL_STREAM_DRAW);
-                    glDrawArrays(GL_TRIANGLES, 0, static_cast<int>(textVertices_.size()));
+                    glBufferData(GL_ARRAY_BUFFER, text.size_bytes(), text.data(), GL_STREAM_DRAW);
+                    glDrawArrays(GL_TRIANGLES, 0, static_cast<int>(text.size()));
                 }
 
 

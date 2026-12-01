@@ -9,6 +9,7 @@
 #include "render/backends/opengl/resources/OpenGLResourceCache.h"
 #include "render/backends/opengl/pipeline/shadow/OpenGLShadowPass.h"
 #include "render/backends/opengl/pipeline/postprocess/OpenGLHdrPass.h"
+#include "render/backends/opengl/pipeline/sky/OpenGLSkyPass.h"
 
 
 namespace ve
@@ -26,6 +27,7 @@ namespace ve
             OpenGLResourceCache resources_;
             OpenGLShadowPass shadowPass_;
             OpenGLHdrPass hdrPass_;
+            OpenGLSkyPass skyPass_;
             OpenGLGpuTimer gpuTimer_;
             std::uint64_t directRenderFrameId_ = 0;
             bool initialized_ = false;

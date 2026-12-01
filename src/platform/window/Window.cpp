@@ -17,20 +17,11 @@ namespace
             case ve::Key::Escape:
                 return GLFW_KEY_ESCAPE;
 
-            case ve::Key::P:
-                return GLFW_KEY_P;
-
             case ve::Key::G:
                 return GLFW_KEY_G;
 
             case ve::Key::R:
                 return GLFW_KEY_R;
-
-            case ve::Key::M:
-                return GLFW_KEY_M;
-
-            case ve::Key::N:
-                return GLFW_KEY_N;
 
             case ve::Key::F3:
                 return GLFW_KEY_F3;
@@ -64,6 +55,11 @@ namespace
             case ve::Key::Digit7: return GLFW_KEY_7;
             case ve::Key::Digit8: return GLFW_KEY_8;
             case ve::Key::Digit9: return GLFW_KEY_9;
+            case ve::Key::Enter: return GLFW_KEY_ENTER;
+            case ve::Key::Up: return GLFW_KEY_UP;
+            case ve::Key::Down: return GLFW_KEY_DOWN;
+            case ve::Key::Left: return GLFW_KEY_LEFT;
+            case ve::Key::Right: return GLFW_KEY_RIGHT;
         }
 
         return GLFW_KEY_UNKNOWN;
@@ -112,6 +108,7 @@ namespace ve
 
 
         glfwSetWindowUserPointer(handle_, this);
+        glfwSetInputMode(handle_, GLFW_STICKY_KEYS, GLFW_TRUE);
         glfwSetScrollCallback(handle_, []( GLFWwindow* handle, double, double y ) {
             auto* window = static_cast<Window*>(glfwGetWindowUserPointer(handle));
             if (window != nullptr)
@@ -210,16 +207,15 @@ namespace ve
     }
 
 
-    Vec2 Window::cursorPosition() const {
+    Vec2 Window::cursorPosition( int renderWidth, int renderHeight ) const {
         double x = 0.0;
         double y = 0.0;
         glfwGetCursorPos(handle_, &x, &y);
-        int windowWidth = 0, windowHeight = 0, framebufferWidth = 0, framebufferHeight = 0;
+        int windowWidth = 0, windowHeight = 0;
         glfwGetWindowSize(handle_, &windowWidth, &windowHeight);
-        glfwGetFramebufferSize(handle_, &framebufferWidth, &framebufferHeight);
         if (windowWidth > 0 && windowHeight > 0) {
-            x *= static_cast<double>(framebufferWidth) / windowWidth;
-            y *= static_cast<double>(framebufferHeight) / windowHeight;
+            x *= static_cast<double>(renderWidth) / windowWidth;
+            y *= static_cast<double>(renderHeight) / windowHeight;
         }
         return Vec2{ static_cast<float>(x), static_cast<float>(y) };
     }

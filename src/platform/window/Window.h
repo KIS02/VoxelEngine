@@ -14,11 +14,8 @@ namespace ve
     {
         Escape,
         F3,
-        P,
         G,
         R,
-        M,
-        N,
         W,
         A,
         S,
@@ -36,7 +33,12 @@ namespace ve
         Digit6,
         Digit7,
         Digit8,
-        Digit9
+        Digit9,
+        Enter,
+        Up,
+        Down,
+        Left,
+        Right
     };
 
 
@@ -97,7 +99,7 @@ namespace ve
             bool isCursorCaptured() const;
 
             MouseDelta mouseDelta() const;
-            Vec2 cursorPosition() const;
+            Vec2 cursorPosition( int renderWidth, int renderHeight ) const;
             int takeScrollSteps();
 
             int width() const;
